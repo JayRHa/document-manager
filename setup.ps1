@@ -14,6 +14,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath $PSScriptRoot
 
 $ContainerName = 'documentmanager'
 $ImageName = 'documentmanager'
@@ -32,34 +33,13 @@ function Require-Docker() {
 function New-EnvFile() {
   if (-not (Test-Path .env)) {
     Info 'Creating .env file...'
-    $secret = 'change-me-in-production'
-    $pythonCommand = Get-Command python3, python -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($pythonCommand) {
-      try {
-        $generatedSecret = & $pythonCommand.Source -c 'import secrets; print(secrets.token_urlsafe(32))'
-        if ($LASTEXITCODE -eq 0 -and $generatedSecret) {
-          $secret = $generatedSecret.Trim()
-        }
-      } catch {
-        Warn 'Could not generate a random secret with Python; update SECRET_KEY manually.'
-      }
-    }
-
-    @"
-# Security - CHANGE THIS IN PRODUCTION!
-SECRET_KEY=$secret
-
-# Database
-DATABASE_URL=sqlite:///./data/documents.db
-
-# AI Provider (optional)
-AI_PROVIDER=openai
-# OPENAI_API_KEY=your-key-here
-
-# Application
-ENVIRONMENT=production
-LOG_LEVEL=INFO
-"@ | Set-Content -NoNewline .env
+    $bytes = New-Object byte[] 48
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $secret = [Convert]::ToBase64String($bytes)
+    $template = Get-Content -LiteralPath .env.example -Raw
+    $content = $template -replace '(?m)^SECRET_KEY=\r?$', "SECRET_KEY=$secret"
+    [IO.File]::WriteAllText((Join-Path $PSScriptRoot '.env'), $content, [Text.UTF8Encoding]::new($false))
     Warn 'Created .env file. Please update with your settings!'
   }
 }
@@ -67,13 +47,13 @@ LOG_LEVEL=INFO
 function Invoke-Dev() {
   Require-Docker
   Info 'Building development image...'
-  docker build -f Dockerfile.dev -t "$ImageName:dev" .
+  docker build -f Dockerfile.dev -t "${ImageName}:dev" .
 
   Info 'Starting development environment...'
   $pwdPath = (Get-Location).Path
   docker run -d `
     --name "$ContainerName-dev" `
-    -p 8000:8000 `
+    -p 127.0.0.1:8000:8000 `
     -v "$pwdPath/app:/app/app" `
     -v "$pwdPath/frontend:/app/frontend" `
     -v "$pwdPath/data:/app/data" `
@@ -81,9 +61,8 @@ function Invoke-Dev() {
     -v "$pwdPath/storage:/app/storage" `
     -v "$pwdPath/uploads:/app/uploads" `
     -v "$pwdPath/logs:/app/logs" `
-    -v "$pwdPath/backups:/app/backups" `
-    -v "$pwdPath/chroma:/app/chroma" `
-    "$ImageName:dev"
+    -v "$pwdPath/backups:/app/data/backups" `
+    "${ImageName}:dev"
 
   Info 'Development environment started! Navigate to http://localhost:8000'
 }
@@ -94,7 +73,7 @@ function Invoke-Prod() {
   Info 'Starting production environment...'
 
   # Ensure local image exists
-  $image = "$ImageName:latest"
+  $image = "${ImageName}:latest"
   $exists = docker images --format '{{.Repository}}:{{.Tag}}' | Select-String -SimpleMatch $image
   if (-not $exists) {
     Err "Local image not found. Run '.\\setup.ps1 build' first."
@@ -108,33 +87,33 @@ function Invoke-Prod() {
     if ($kv.Length -eq 2) { $envValues[$kv[0].Trim()] = $kv[1] }
   }
 
+  if ([string]::IsNullOrWhiteSpace($envValues['SECRET_KEY']) -or
+      $envValues['SECRET_KEY'] -in @('change-me-in-production','MUST-BE-SET-IN-PRODUCTION')) {
+    throw 'Set a unique SECRET_KEY before starting production.'
+  }
   $pwdPath = (Get-Location).Path
   docker run -d `
     --name "$ContainerName" `
-    -p 8000:8000 `
-    -e "SECRET_KEY=$($envValues['SECRET_KEY'])" `
-    -e "DATABASE_URL=$($envValues['DATABASE_URL'])" `
-    -e "AI_PROVIDER=$($envValues['AI_PROVIDER'])" `
-    -e "OPENAI_API_KEY=$($envValues['OPENAI_API_KEY'])" `
-    -e "ENVIRONMENT=$($envValues['ENVIRONMENT'])" `
-    -e "LOG_LEVEL=$($envValues['LOG_LEVEL'])" `
+    -p 127.0.0.1:8000:8000 `
+    --env-file .env `
     -v "$pwdPath/data:/app/data" `
     -v "$pwdPath/staging:/app/staging" `
     -v "$pwdPath/storage:/app/storage" `
     -v "$pwdPath/uploads:/app/uploads" `
     -v "$pwdPath/logs:/app/logs" `
-    -v "$pwdPath/backups:/app/backups" `
-    -v "$pwdPath/chroma:/app/chroma" `
+    -v "$pwdPath/backups:/app/data/backups" `
     --restart unless-stopped `
     $image
 
-  Info 'Production environment started! Navigate to http://localhost:8000'
+  if ($LASTEXITCODE -ne 0) { throw 'Could not start production container' }
+  Info 'Listening on loopback. Use your HTTPS reverse proxy for production.'
 }
 
 function Invoke-Build() {
   Require-Docker
   Info 'Building production Docker image...'
-  docker build -t "$ImageName:latest" .
+  docker build -t "${ImageName}:latest" .
+  if ($LASTEXITCODE -ne 0) { throw 'Image build failed' }
   Info 'Build complete!'
 }
 

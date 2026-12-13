@@ -3,6 +3,7 @@
 # Usage: ./setup.sh [dev|prod|build|stop|status|logs]
 
 set -e
+cd "$(dirname "$0")"
 
 # Colors for output
 RED='\033[0;31m'
@@ -96,7 +97,7 @@ start_dev() {
     print_info "Starting development environment..."
     $RUNTIME_CMD run -d \
         --name ${CONTAINER_NAME}-dev \
-        -p 8000:8000 \
+        -p 127.0.0.1:8000:8000 \
         -v "$(pwd)/app:/app/app:z" \
         -v "$(pwd)/frontend:/app/frontend:z" \
         -v "$(pwd)/data:/app/data:z" \
@@ -132,15 +133,14 @@ start_prod() {
     
     $RUNTIME_CMD run -d \
         --name ${CONTAINER_NAME} \
-        -p 8000:8000 \
+        -p 127.0.0.1:8000:8000 \
         --env-file .env \
         -v "$(pwd)/data:/app/data:z" \
         -v "$(pwd)/backups:/app/data/backups:z" \
         --restart unless-stopped \
         $IMAGE
     
-    print_info "Production environment started!"
-    print_info "Access the application at http://localhost:8000"
+    print_info "Listening on loopback. Use your HTTPS reverse proxy for production."
 }
 
 # Build image

@@ -59,7 +59,7 @@ Optional AI features can send document contents and questions to the provider yo
 
 ## Development
 
-Use Python 3.12 with Tesseract, Poppler and libmagic installed. In an isolated environment, run the following from the repository root.
+The container runs Python 3.13. Local unit tests also cover Python 3.12. Use Python 3.12 or 3.13 with Tesseract, Poppler and libmagic installed. In an isolated environment, run the following from the repository root.
 
 ```sh
 python -m pip install -r requirements-dev.txt
@@ -67,7 +67,7 @@ python -m pip check
 python -m pytest tests -q
 ```
 
-The [CI workflow](.github/workflows/ci.yml) also builds a disposable container and runs [an end-to-end check](scripts/check_container.py) with a generated PNG and PDF. This check creates an administrator and uploads files. Run it only on a fresh test instance.
+The [CI workflow](.github/workflows/ci.yml) also builds a disposable container and runs [an end-to-end check](scripts/check_container.py) with a generated PNG and PDF. This check creates an administrator and uploads files. Run it only on a fresh test instance. The optional `--browser` flag also checks login, the mobile layout, OCR search and clearing a query in Chromium. Install the test dependencies with `npm ci` and `npx playwright install chromium` inside `tests/browser` first.
 
 ## Credits and license
 

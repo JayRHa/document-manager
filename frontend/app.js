@@ -78,11 +78,11 @@ async function authenticatedFetch(url, options = {}) {
         }
         
         if (response.status === 403) {
-            const data = await response.json().catch(() => ({}));
+            const data = await response.clone().json().catch(() => ({}));
             if (data.error === 'missing_or_invalid_csrf_token') {
                 // Refresh CSRF token and retry once
                 // Clear cached token in utils.js by refetching
-                const newToken = await getCSRFToken();
+                const newToken = await getCSRFToken(true);
                 if (newToken && !options._retried) {
                     options._retried = true;
                     return authenticatedFetch(url, options);
@@ -1529,12 +1529,13 @@ async function performSearch() {
     const useSemanticSearch = document.getElementById('search-semantic').checked;
     
     if (!query) {
+        document.getElementById('search-results-list').replaceChildren();
+        document.getElementById('search-results').classList.add('d-none');
         showAlert('Please enter a search query', 'warning');
         return;
     }
     
     try {
-        console.log(`[SEARCH] Starting ${useSemanticSearch ? 'semantic' : 'text'} search for: "${query}"`);
         
         // Show loading animation
         const resultsDiv = document.getElementById('search-results');
@@ -1609,8 +1610,6 @@ async function performSearch() {
             searchRequest.filters = filters;
         }
         
-        console.log('[SEARCH] Request payload:', searchRequest);
-        console.log('[SEARCH] API URL:', `${API_BASE}/search/`);
         
         const startTime = Date.now();
         const response = await authenticatedFetch(`${API_BASE}/search/`, {
@@ -1619,8 +1618,6 @@ async function performSearch() {
             body: JSON.stringify(searchRequest)
         });
         
-        console.log('[SEARCH] Response status:', response.status);
-        console.log('[SEARCH] Response headers:', response.headers);
         
         const endTime = Date.now();
         
@@ -1630,13 +1627,6 @@ async function performSearch() {
         
         const results = await response.json();
         
-        console.log(`[SEARCH] Response received in ${endTime - startTime}ms:`, results);
-        console.log(`[SEARCH] Results structure:`, {
-            hasDocuments: !!results.documents,
-            documentsLength: results.documents ? results.documents.length : 'undefined',
-            totalCount: results.total_count,
-            resultKeys: Object.keys(results)
-        });
         
         // Remove loading animation
         const searchLoading = document.getElementById('search-loading');
@@ -1662,11 +1652,9 @@ async function performSearch() {
         
         // Try a fallback search with documents endpoint
         try {
-            console.log('[SEARCH] Trying fallback search...');
             const fallbackResponse = await authenticatedFetch(`${API_BASE}/documents/?limit=20`);
             if (fallbackResponse.ok) {
                 const allDocs = await fallbackResponse.json();
-                console.log('[SEARCH] Fallback got documents:', allDocs.length);
                 
                 // Filter documents by search query
                 const filteredDocs = allDocs.filter(doc => 
@@ -1710,16 +1698,11 @@ function displaySearchResults(results) {
     const container = document.getElementById('search-results-list');
     const resultsDiv = document.getElementById('search-results');
     
-    console.log('[SEARCH] displaySearchResults called with:', results);
-    console.log('[SEARCH] Container element found:', !!container);
-    console.log('[SEARCH] Results div found:', !!resultsDiv);
     
     // Handle case where documents might not exist or be empty
     const documents = results.documents || [];
     const totalCount = results.total_count || 0;
     
-    console.log('[SEARCH] Documents count:', documents.length);
-    console.log('[SEARCH] Total count:', totalCount);
     
     if (!container) {
         console.error('[SEARCH] search-results-list container not found!');
@@ -1727,7 +1710,6 @@ function displaySearchResults(results) {
     }
     
     if (!documents || documents.length === 0) {
-        console.log('[SEARCH] No documents found, showing empty state');
         container.innerHTML = `
             <div class="text-center py-4">
                 <i class="fas fa-search text-muted fs-1"></i>
@@ -1739,11 +1721,9 @@ function displaySearchResults(results) {
             </div>
         `;
     } else {
-        console.log('[SEARCH] Rendering', documents.length, 'documents');
         
         try {
             const documentsHtml = documents.map(doc => {
-                console.log('[SEARCH] Processing document:', doc.id, doc.title);
                 return `
                     <div class="search-result-item card glass-effect hover-lift mb-3" onclick="openDocumentModal('${doc.id}')" style="cursor: pointer;">
                         <div class="card-body">
@@ -1802,7 +1782,6 @@ function displaySearchResults(results) {
                 ${documentsHtml}
             `;
             
-            console.log('[SEARCH] Successfully rendered documents HTML');
             
         } catch (error) {
             console.error('[SEARCH] Error rendering documents:', error);
@@ -1818,7 +1797,6 @@ function displaySearchResults(results) {
     
     if (resultsDiv) {
         resultsDiv.classList.remove('d-none');
-        console.log('[SEARCH] Results div made visible');
     } else {
         console.error('[SEARCH] Results div not found!');
     }
@@ -8617,15 +8595,14 @@ function clearSearchFilters() {
         console.log('Cleared search query input');
     }
     
-    // Reset semantic search checkbox to default (checked)
+    // Default to local search
     const semanticCheckbox = document.getElementById('search-semantic');
     if (semanticCheckbox) {
-        semanticCheckbox.checked = true;
-        console.log('Reset semantic search checkbox to checked');
+        semanticCheckbox.checked = false;
     }
     
-    // Trigger search to refresh results with cleared filters
-    performSearch();
+    document.getElementById('search-results-list').replaceChildren();
+    document.getElementById('search-results').classList.add('d-none');
 }
 function setupSimpleTabSwitching() {
     // Disabled - using Bootstrap's native tab switching instead

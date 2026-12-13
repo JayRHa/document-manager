@@ -42,3 +42,11 @@ for item in data["items"]:
     content = client.get(f"/api/documents/{item['id']}/download").raise_for_status().content
     assert len(content) == item["size"]
 print("PASS: new account, login, two uploads, OCR, archive search and both downloads")
+
+if "--browser" in sys.argv:
+    import os
+    import subprocess
+    from pathlib import Path
+    script = Path(__file__).resolve().parents[1] / "tests/browser/check.cjs"
+    subprocess.run(["node", str(script), str(port)], check=True,
+                   env={**os.environ, "FIXTURE_PASSWORD": user["password"]})

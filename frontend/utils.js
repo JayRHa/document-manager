@@ -2,32 +2,20 @@
  * Utility functions for safe DOM manipulation and HTML escaping
  */
 
-// CSRF Token Management
-let csrfToken = null;
-
-/**
- * Get CSRF token from cookie or fetch from server
- * @returns {Promise<string>} CSRF token
- */
-async function getCSRFToken() {
-    // Check if we have a cached token
-    if (csrfToken) {
-        return csrfToken;
-    }
-    
+// Read the current cookie on each request so sign-in changes in other tabs are visible.
+async function getCSRFToken(refresh = false) {
     // Try to get from cookie
     const cookieValue = document.cookie
         .split('; ')
         .find(row => row.startsWith('csrf_token='))
         ?.split('=')[1];
     
-    if (cookieValue) {
+    if (cookieValue && !refresh) {
         // Extract the actual token from signed cookie
         // The cookie value is in format: token.signature
         const parts = cookieValue.split('.');
         if (parts.length >= 1) {
-            csrfToken = parts[0];
-            return csrfToken;
+            return parts[0];
         }
     }
     
@@ -39,8 +27,7 @@ async function getCSRFToken() {
         
         if (response.ok) {
             const data = await response.json();
-            csrfToken = data.csrf_token;
-            return csrfToken;
+            return data.csrf_token;
         } else {
             console.error('Failed to fetch CSRF token, response:', response.status);
         }
@@ -64,7 +51,6 @@ async function addCSRFToken(options = {}) {
             ...options.headers,
             'X-CSRF-Token': token
         };
-        console.debug('CSRF token added to request:', token);
     } else {
         console.warn('No CSRF token available for request');
     }

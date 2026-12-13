@@ -385,13 +385,13 @@
                             <div class="mb-4">
                                 <div class="input-group">
                                     <input type="text" id="search-query" class="form-control form-control-lg"
-                                        placeholder="Search documents..." onkeypress="handleSearchKeyPress(event)">
+                                        placeholder="Search documents..." onkeydown="handleSearchKeyPress(event)">
                                     <button class="btn btn-primary" onclick="performSearch()">
                                         <i class="fas fa-search"></i>
                                     </button>
                                 </div>
                                 <div class="form-check mt-2">
-                                    <input class="form-check-input" type="checkbox" id="search-semantic" checked>
+                                    <input class="form-check-input" type="checkbox" id="search-semantic">
                                     <label class="form-check-label" for="search-semantic">
                                         Use semantic search (AI-powered)
                                     </label>
