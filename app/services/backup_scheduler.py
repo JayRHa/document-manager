@@ -9,6 +9,7 @@ from typing import Optional, Dict, Any
 from pathlib import Path
 from loguru import logger
 
+from ..config import get_settings
 from ..database import get_db
 from ..utils.backup import create_backup, list_backups
 from ..models import User
@@ -27,7 +28,7 @@ class BackupScheduler:
             "interval_hours": 24,  # Default: daily backups
             "max_backups": 7,      # Keep last 7 backups
             "include_files": True,
-            "backup_path": "data/backups"
+            "backup_path": get_settings().backup_folder
         }
         self.last_backup: Optional[datetime] = None
         self.backup_history = []
@@ -38,7 +39,7 @@ class BackupScheduler:
         interval_hours: int = 24,
         max_backups: int = 7,
         include_files: bool = True,
-        backup_path: str = "data/backups"
+        backup_path: Optional[str] = None
     ):
         """
         Configure backup scheduler settings.
@@ -55,7 +56,7 @@ class BackupScheduler:
             "interval_hours": interval_hours,
             "max_backups": max_backups,
             "include_files": include_files,
-            "backup_path": backup_path
+            "backup_path": backup_path or get_settings().backup_folder
         })
         
         logger.info(
@@ -153,7 +154,7 @@ class BackupScheduler:
             self.backup_history.append({
                 "timestamp": datetime.utcnow().isoformat(),
                 "status": "failed",
-                "errors": [str(e)]
+                "errors": ["Backup operation failed"]
             })
     
     def create_backup(self, custom_name: Optional[str] = None) -> Optional[Dict[str, Any]]:
@@ -189,17 +190,17 @@ class BackupScheduler:
                 
         except Exception as e:
             logger.error(f"Error creating backup: {e}")
-            return {"errors": [str(e)]}
+            return {"errors": ["Backup operation failed"]}
     
     def _cleanup_old_backups(self):
         """Remove old backups to maintain the configured limit."""
         try:
             backup_path = Path(self.backup_config["backup_path"])
-            if not backup_path.exists():
+            if backup_path.is_symlink() or not backup_path.is_dir():
                 return
             
             # Get list of backup files
-            backup_files = list(backup_path.glob("*.tar.gz"))
+            backup_files = [f for f in backup_path.glob("*.tar.gz") if f.name.startswith(("manual_", "scheduled_", "backup_")) and not f.is_symlink() and f.is_file()]
             
             # Sort by creation time (newest first)
             backup_files.sort(key=lambda x: x.stat().st_mtime, reverse=True)
@@ -258,7 +259,7 @@ class BackupScheduler:
         
         except Exception as e:
             logger.error(f"Error getting backup info: {e}")
-            return {"error": str(e)}
+            return {"error": "Backup operation failed"}
     
     def force_backup(self, include_files: Optional[bool] = None) -> Dict[str, Any]:
         """
@@ -299,7 +300,7 @@ class BackupScheduler:
         
         except Exception as e:
             logger.error(f"Error during forced backup: {e}")
-            return {"errors": [str(e)]}
+            return {"errors": ["Backup operation failed"]}
     
     def get_backup_recommendations(self) -> Dict[str, Any]:
         """
@@ -378,7 +379,7 @@ class BackupScheduler:
         
         except Exception as e:
             logger.error(f"Error generating backup recommendations: {e}")
-            recommendations["error"] = str(e)
+            recommendations["error"] = "Backup operation failed"
         
         return recommendations
 

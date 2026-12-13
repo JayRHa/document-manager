@@ -47,6 +47,29 @@ async function run() {
         await page.press('#search-query', 'Enter');
         await page.waitForSelector('#search-results.d-none', {state:'attached'});
         assert.equal(requests, 1);
+        // Punctuation in real-world names, OCR and saved searches must stay literal.
+        const rendered = await page.evaluate(() => {
+            const sample = 'R&D <West> [2.4]';
+            localStorage.setItem('savedSearches', JSON.stringify([{id: 20, query: sample, timestamp: 0}]));
+            displaySavedSearches();
+            const saved = document.querySelector('#saved-searches-list strong').textContent;
+            const ocr = document.createElement('div');
+            ocr.className = 'ocr-text-content';
+            ocr.textContent = sample + '\n' + sample;
+            document.getElementById('ocr-text-content').replaceChildren(ocr);
+            document.getElementById('ocr-search').value = '[2.4]';
+            searchInOCR();
+            const count = ocr.querySelectorAll('mark').length;
+            clearOCRSearch();
+            const items = [{name: sample, id: 'item', document_count: 2}];
+            let selected;
+            renderFilterOptions('tag', items, [], id => selected = id, true);
+            document.querySelector('#search-tags-dropdown label').click();
+            updateReviewStep({ai_provider: 'openai', chat_model: sample});
+            return [saved === sample, count, ocr.textContent === sample + '\n' + sample,
+                selected, document.getElementById('review-ai-config').textContent.includes(sample)];
+        });
+        assert.deepEqual(rendered, [true, 2, true, 'item', true]);
         assert.deepEqual(errors, []);
         console.log('PASS: offline login, mobile library, filename and OCR search, Enter and empty input');
     } finally {

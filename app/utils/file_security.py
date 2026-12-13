@@ -16,7 +16,6 @@ except Exception:
 from loguru import logger
 
 from ..models import User, Document
-from ..config import get_settings
 from .validators import validate_safe_path, ValidationError
 
 
@@ -73,45 +72,13 @@ BINARY_HEADERS = (
 )
 
 
-def check_file_permissions(file_path: Path, user: User) -> bool:
-    """
-    Check if user has permission to access a file.
-    
-    Args:
-        file_path: Path to the file
-        user: User requesting access
-        
-    Returns:
-        True if user has permission, False otherwise
-    """
-    # Admins have access to all files
-    if user.is_admin:
-        return True
-    
-    # Check if file is in allowed directories
-    settings = get_settings()
-    allowed_dirs = [
-        Path(settings.storage_folder),
-        Path(settings.staging_folder),
-    ]
-    
-    try:
-        # Resolve the file path
-        resolved_path = file_path.resolve()
-        
-        # Check if file is within allowed directories
-        for allowed_dir in allowed_dirs:
-            try:
-                resolved_path.relative_to(allowed_dir.resolve())
-                return True
-            except ValueError:
-                continue
-        
-        return False
-        
-    except Exception as e:
-        logger.error(f"Error checking file permissions: {e}")
-        return False
+def stored_document_path(file_path: Path, settings) -> Path:
+    """Resolve a file recorded by the library, including for administrators."""
+    base = Path(settings.storage_folder).resolve()
+    resolved = file_path.resolve()
+    if not resolved.is_relative_to(base) or resolved == base or file_path.is_symlink():
+        raise FileSecurityError("Invalid document location")
+    return resolved
 
 
 def validate_file_upload(
@@ -336,13 +303,6 @@ def check_document_access(
     Returns:
         True if user has permission
     """
-    # Admins have full access
-    if user.is_admin:
-        return True
-    
-    # Check user permissions
-    user_permissions = set(user.permissions.split(',')) if user.permissions else set()
-    
     # Map document permissions to user permissions
     permission_map = {
         'read': 'documents.read',
@@ -352,7 +312,7 @@ def check_document_access(
     
     required_permission = permission_map.get(permission, f'documents.{permission}')
     
-    return required_permission in user_permissions
+    return user.has_permission(required_permission)
 
 
 def quarantine_file(file_path: Path, reason: str):
@@ -450,7 +410,7 @@ def scan_directory_security(directory: Path) -> List[Dict[str, str]]:
         logger.error(f"Error scanning directory: {e}")
         issues.append({
             'file': str(directory),
-            'issue': f'Scan error: {str(e)}',
+            'issue': 'Unable to inspect this directory',
             'severity': 'low'
         })
     

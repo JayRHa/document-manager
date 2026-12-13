@@ -7,10 +7,10 @@ from typing import List, Dict
 from pathlib import Path
 
 from ..database import get_db
-from ..models import User
+from ..models import User, Document
 from ..services.auth_service import require_admin_flexible, require_permission_flexible
 from ..config import get_settings
-from ..utils.file_security import scan_directory_security, check_file_permissions
+from ..utils.file_security import scan_directory_security, stored_document_path, check_document_access, FileSecurityError
 from loguru import logger
 
 router = APIRouter()
@@ -64,40 +64,21 @@ def check_permissions(
     current_user: User = Depends(require_permission_flexible("documents.read"))
 ):
     """Check if current user has permission to access a file"""
+    denied = {"has_permission": False, "reason": "File unavailable"}
+    document = db.query(Document).filter(Document.file_path == file_path).first()
+    if document is None or not check_document_access(document, current_user, "read"):
+        return denied
     try:
-        path = Path(file_path)
-        
-        # Validate path is within allowed directories
-        settings = get_settings(db)
-        allowed = False
-        
-        for base_dir in [settings.storage_folder, settings.staging_folder]:
-            try:
-                path.relative_to(Path(base_dir))
-                allowed = True
-                break
-            except ValueError:
-                continue
-        
-        if not allowed:
-            return {
-                "has_permission": False,
-                "reason": "Path outside allowed directories"
-            }
-        
-        # Check file permissions
-        has_permission = check_file_permissions(path, current_user)
-        
-        return {
-            "has_permission": has_permission,
-            "user": current_user.username,
-            "is_admin": current_user.is_admin,
-            "file_exists": path.exists()
-        }
-        
-    except Exception as e:
-        logger.error(f"Error checking permissions: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        path = stored_document_path(Path(document.file_path), get_settings(db))
+        exists = path.is_file()
+    except (OSError, RuntimeError, ValueError, FileSecurityError):
+        return denied
+    return {
+        "has_permission": exists,
+        "user": current_user.username,
+        "is_admin": current_user.is_admin,
+        "file_exists": exists,
+    }
 
 
 @router.get("/audit/recent-uploads")
@@ -209,4 +190,4 @@ def quarantine_document(
         
     except Exception as e:
         logger.error(f"Failed to quarantine document: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail="Request failed. Check the configuration.")

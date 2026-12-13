@@ -15,7 +15,7 @@ from ..services.auth_service import get_current_user_flexible, require_permissio
 from ..config import get_settings
 from ..utils.file_security import (
     validate_file_upload, secure_file_path, set_secure_permissions,
-    check_file_permissions, check_document_access, FileSecurityError,
+    stored_document_path, check_document_access, FileSecurityError,
     FileTypeNotAllowedError
 )
 from datetime import datetime
@@ -261,6 +261,18 @@ def delete_document(
     print(f"Successfully deleted document: {document_id}")
     return {"message": "Document deleted successfully"}
 
+def _readable_file(document, current_user, db):
+    if not check_document_access(document, current_user, "read"):
+        raise HTTPException(status_code=403, detail="Access denied to this document")
+    try:
+        path = stored_document_path(Path(document.file_path), get_settings(db))
+    except (OSError, ValueError, RuntimeError, FileSecurityError):
+        raise HTTPException(status_code=403, detail="Invalid document location")
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Document file not found")
+    return path
+
+
 @router.get("/{document_id}/download")
 def download_document(
     document_id: str, 
@@ -272,26 +284,8 @@ def download_document(
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     
-    # Check document access permissions
-    if not check_document_access(document, current_user, 'read'):
-        raise HTTPException(status_code=403, detail="Access denied to this document")
-    
-    file_path = Path(document.file_path)
-    if not file_path.exists():
-        raise HTTPException(status_code=404, detail="Document file not found")
-    
-    # Verify file permissions
-    if not check_file_permissions(file_path, current_user):
-        raise HTTPException(status_code=403, detail="Access denied to file")
-    
-    # Validate file path to prevent directory traversal
-    try:
-        settings = get_settings(db)
-        storage_base = Path(settings.storage_folder)
-        file_path.relative_to(storage_base)
-    except ValueError:
-        raise HTTPException(status_code=403, detail="Invalid file path")
-    
+    file_path = _readable_file(document, current_user, db)
+
     # Log access event
     from ..services.audit_service import log_audit_event
     log_audit_event(
@@ -554,10 +548,8 @@ async def get_document_file(
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     
-    file_path = Path(document.file_path)
-    if not file_path.exists():
-        raise HTTPException(status_code=404, detail="Document file not found")
-    
+    file_path = _readable_file(document, current_user, db)
+
     # Determine the media type
     media_type, _ = mimetypes.guess_type(str(file_path))
     if media_type is None:
@@ -591,20 +583,15 @@ def get_document_thumbnail(
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
     
-    file_path = Path(document.file_path)
-    if not file_path.exists():
-        raise HTTPException(status_code=404, detail="Document file not found")
-    
-    # For now, just return the file itself
-    # In production, you might want to generate actual thumbnails
+    file_path = _readable_file(document, current_user, db)
+
     media_type, _ = mimetypes.guess_type(str(file_path))
-    if media_type is None:
-        media_type = "application/octet-stream"
-    
+    if media_type not in {"application/pdf", "image/jpeg", "image/png", "image/gif", "image/bmp", "image/tiff"}:
+        raise HTTPException(status_code=415, detail="No thumbnail available")
     return FileResponse(
         path=str(file_path),
         media_type=media_type,
-        headers={"Content-Disposition": "inline"}
+        headers={"Content-Disposition": "inline", "X-Content-Type-Options": "nosniff"}
     )
 
 @router.post("/{document_id}/tags/{tag_id}")

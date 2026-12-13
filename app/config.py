@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     tesseract_path: str = "/usr/bin/tesseract"
     poppler_path: str = "/usr/bin"
     
+    def ocr_paths(self, key: str) -> tuple[str, ...]:
+        """Only deployment paths and standard installation locations are selectable."""
+        bins = ("/usr/bin", "/usr/local/bin", "/opt/homebrew/bin")
+        if key == "tesseract_path":
+            return (self.tesseract_path, *(folder + "/tesseract" for folder in bins))
+        return (self.poppler_path, *bins)
+
     # File settings
     max_file_size: str = "100MB"
     allowed_extensions: str = "pdf,png,jpg,jpeg,tiff,bmp,txt,text,md,markdown"
@@ -134,7 +141,12 @@ class DatabaseSettings(Settings):
         
         # Update instance attributes
         for key, value in settings_dict.items():
-            if hasattr(self, key):
+            if key == "backup_folder":
+                # Scheduler, restore and delete must use the same operator-owned root.
+                continue
+            if key in {"tesseract_path", "poppler_path"} and value not in self.ocr_paths(key):
+                continue
+            if key in type(self).model_fields:
                 # Try to preserve type
                 attr_value = getattr(self, key)
                 try:

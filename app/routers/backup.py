@@ -6,38 +6,24 @@ from sqlalchemy.orm import Session
 from typing import Dict, Any, Optional
 from pathlib import Path
 
-import re
+from ..config import get_settings
 
 from ..database import get_db
 from ..models import User
 from ..services.auth_service import require_admin_flexible
 from ..services.backup_scheduler import backup_scheduler
-from ..utils.backup import restore_backup, list_backups
-from pydantic import BaseModel
-
-
-_BACKUP_DIR = Path("data/backups")
-_BACKUP_FILENAME_RE = re.compile(r"^[A-Za-z0-9._\-]+$")
+from ..utils.backup import restore_backup, list_backups, select_archive
+from pydantic import BaseModel, Field
 
 
 def _resolve_backup_path(backup_filename: str) -> Path:
-    """Resolve a user-supplied backup filename to a safe path.
-
-    Prevents path traversal by:
-    - rejecting filenames containing path separators / null bytes / dots
-      that would let the user escape the directory; and
-    - confirming the fully-resolved path stays inside the backups dir.
-    """
-    if not backup_filename or not _BACKUP_FILENAME_RE.fullmatch(backup_filename):
-        raise HTTPException(status_code=400, detail="Invalid backup filename")
-
-    base = _BACKUP_DIR.resolve()
-    candidate = (base / backup_filename).resolve()
     try:
-        candidate.relative_to(base)
+        return select_archive(Path(get_settings().backup_folder), backup_filename, ".tar.gz")
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid backup filename")
-    return candidate
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Backup file not found")
+
 
 router = APIRouter()
 
@@ -45,10 +31,10 @@ router = APIRouter()
 class BackupConfigRequest(BaseModel):
     """Request model for backup configuration"""
     enabled: bool = True
-    interval_hours: int = 24
-    max_backups: int = 7
+    interval_hours: int = Field(default=24, ge=1)
+    max_backups: int = Field(default=7, ge=1)
     include_files: bool = True
-    backup_path: str = "data/backups"
+    backup_path: Optional[str] = None
 
 
 class ManualBackupRequest(BaseModel):
@@ -74,12 +60,15 @@ def configure_backup_scheduler(
 ) -> Dict[str, Any]:
     """Configure automated backup settings"""
     try:
+        directory = Path(get_settings().backup_folder)
+        if config.backup_path and Path(config.backup_path) != directory:
+            raise HTTPException(status_code=400, detail="Set BACKUP_FOLDER on the server to change the backup directory.")
         backup_scheduler.configure(
             enabled=config.enabled,
             interval_hours=config.interval_hours,
             max_backups=config.max_backups,
             include_files=config.include_files,
-            backup_path=config.backup_path
+            backup_path=str(directory)
         )
         
         # Log configuration change
@@ -98,8 +87,10 @@ def configure_backup_scheduler(
             "configuration": config.dict()
         }
     
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to configure backup: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to configure backup")
 
 
 @router.post("/start")
@@ -124,8 +115,10 @@ def start_backup_scheduler(
         
         return {"message": "Backup scheduler started successfully"}
     
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to start backup scheduler: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to start backup scheduler")
 
 
 @router.post("/stop")
@@ -150,8 +143,10 @@ def stop_backup_scheduler(
         
         return {"message": "Backup scheduler stopped successfully"}
     
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to stop backup scheduler: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to stop backup scheduler")
 
 
 @router.post("/create")
@@ -195,7 +190,7 @@ def create_manual_backup(
                         action="backup.create_manual_failed",
                         resource_type="system",
                         resource_id=None,
-                        details={"error": str(e)}
+                        details={"error": "Service check failed"}
                     )
         
         background_tasks.add_task(run_backup)
@@ -205,8 +200,10 @@ def create_manual_backup(
             "status": "initiated"
         }
     
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to initiate backup: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to initiate backup")
 
 
 @router.get("/list")
@@ -216,7 +213,7 @@ def list_available_backups(
 ) -> Dict[str, Any]:
     """List all available backup files"""
     try:
-        backups = list_backups()
+        backups = list_backups(Path(get_settings().backup_folder))
         
         return {
             "backups": backups,
@@ -224,8 +221,10 @@ def list_available_backups(
             "total_size_mb": sum(backup.get("size_mb", 0) for backup in backups)
         }
     
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to list backups: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to list backups")
 
 
 @router.post("/restore/{backup_filename}")
@@ -239,8 +238,6 @@ def restore_backup_from_file(
     try:
         # Validate backup file exists (with path-traversal protection)
         backup_path = _resolve_backup_path(backup_filename)
-        if not backup_path.exists():
-            raise HTTPException(status_code=404, detail="Backup file not found")
 
         # Perform restore
         restore_info = restore_backup(
@@ -270,8 +267,10 @@ def restore_backup_from_file(
             "restore_info": restore_info
         }
     
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to restore backup: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to restore backup")
 
 
 @router.delete("/delete/{backup_filename}")
@@ -283,8 +282,6 @@ def delete_backup_file(
     """Delete a backup file"""
     try:
         backup_path = _resolve_backup_path(backup_filename)
-        if not backup_path.exists():
-            raise HTTPException(status_code=404, detail="Backup file not found")
 
         # Get file size before deletion
         file_size_mb = backup_path.stat().st_size / (1024 * 1024)
@@ -311,8 +308,10 @@ def delete_backup_file(
             "size_freed_mb": round(file_size_mb, 2)
         }
     
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to delete backup: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to delete backup")
 
 
 @router.get("/recommendations")
@@ -409,7 +408,7 @@ def backup_health_check(
             "status": "error",
             "issues": [{
                 "severity": "error",
-                "message": f"Health check failed: {str(e)}",
+                "message": "Health check failed",
                 "recommendation": "Check backup system configuration"
             }]
         }

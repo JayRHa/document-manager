@@ -17,6 +17,7 @@ from ..config import get_settings, reset_settings
 from ..services.ai_client_factory import AIClientFactory
 from ..services.auth_service import require_permission_flexible, require_admin_flexible
 from ..utils.init_settings import initialize_default_settings
+from ..utils.backup import select_archive
 
 # Define AIProviderStatus if not imported
 class AIProviderStatus(BaseModel):
@@ -41,7 +42,7 @@ def health_check(db: Session = Depends(get_db)):
     except Exception as e:
         return {
             "status": "unhealthy",
-            "error": str(e),
+            "error": "Service check failed",
             "message": "Settings service has issues"
         }
 
@@ -140,8 +141,10 @@ def get_setup_config(
             "data_folder": config.data_folder
         }
 
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Request failed. Check the configuration.")
 
 @router.post("/save-config")
 def save_configuration(
@@ -180,8 +183,10 @@ def save_configuration(
         
         return {"message": "Configuration saved successfully", "restart_required": False}
         
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Request failed. Check the configuration.")
 
 @router.get("/extended")
 def get_extended_settings(
@@ -231,8 +236,10 @@ def get_extended_settings(
             algorithm=config.algorithm,
             access_token_expire_minutes=config.access_token_expire_minutes
         )
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Request failed. Check the configuration.")
 
 @router.put("/extended")
 @router.post("/extended")
@@ -252,11 +259,8 @@ def update_extended_settings(
         if not update_dict:
             return {"message": "No updates provided"}
         
-        # Log API key updates specifically
-        if 'openai_api_key' in update_dict:
-            key_value = update_dict['openai_api_key']
-            logger.info(f"OpenAI API key in update: length={len(key_value) if key_value else 0}, empty={not key_value}")
-        
+        _validate_tools(update_dict)
+
         # Save each non-None setting to database
         for key, value in update_dict.items():
             if value is not None:
@@ -280,8 +284,10 @@ def update_extended_settings(
             "restart_required": False
         }
         
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Request failed. Check the configuration.")
 
 @router.get("/ai-provider/status")
 def get_ai_provider_status(
@@ -319,7 +325,7 @@ def get_ai_provider_status(
                     )
                     status_message = "OpenAI connection successful"
                 except Exception as e:
-                    status_message = f"OpenAI configured but connection failed: {str(e)}"
+                    status_message = "OpenAI configured but connection failed"
             else:
                 status_message = "OpenAI API key not set"
                 
@@ -344,7 +350,7 @@ def get_ai_provider_status(
                     else:
                         status_message = "Azure OpenAI configured but chat deployment not set"
                 except Exception as e:
-                    status_message = f"Azure configured but connection failed: {str(e)}"
+                    status_message = "Azure configured but connection failed"
             else:
                 missing = []
                 if not config.azure_openai_api_key:
@@ -365,14 +371,10 @@ def get_ai_provider_status(
         )
         
     except Exception as e:
-        import traceback
-        print(f"Error in get_ai_provider_status: {str(e)}")
-        print(traceback.format_exc())
-        
         return AIProviderStatus(
             provider="unknown",
             is_configured=False,
-            status_message=f"Error loading configuration: {str(e)}",
+            status_message="Error loading configuration",
             models={}
         )
 
@@ -382,79 +384,35 @@ def test_ai_connection(
     current_user: User = Depends(require_admin_flexible)
 ):
     """Test AI provider connection and configuration"""
-    import traceback
-    from loguru import logger
-    
-    # Wrap everything in a try-catch to ensure we log any issues
     try:
-        logger.info("Starting AI connection test")
-        logger.info(f"Current user: {current_user.username if current_user else 'None'}")
-        logger.info(f"User is admin: {current_user.is_admin if current_user else 'None'}")
-    except Exception as e:
-        logger.error(f"Error at the very start of test_ai_connection: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Startup error: {str(e)}")
-    
-    try:
-        logger.info("Getting settings from database")
-        
-        # First check if the key exists in database
-        from ..models import Settings as SettingsModel
-        db_key = db.query(SettingsModel).filter(SettingsModel.key == "openai_api_key").first()
-        logger.info(f"Database has openai_api_key: {db_key is not None}")
-        if db_key:
-            logger.info(f"Database key value length: {len(db_key.value) if db_key.value else 0}")
-        
-        try:
-            config = get_settings(db)
-            logger.info(f"Settings loaded successfully")
-        except Exception as e:
-            logger.error(f"Failed to get settings: {str(e)}", exc_info=True)
-            raise HTTPException(status_code=500, detail=f"Failed to load settings: {str(e)}")
-            
-        logger.info(f"AI provider: {config.ai_provider}, has key: {bool(config.openai_api_key)}")
-        logger.info(f"Config key length: {len(config.openai_api_key) if config.openai_api_key else 0}")
-        
+        config = get_settings(db)
         if config.ai_provider == "openai":
             if not config.openai_api_key:
                 raise HTTPException(status_code=400, detail="OpenAI API key not configured")
                 
             # Test OpenAI connection
             try:
-                logger.info("Creating OpenAI client")
                 client = AIClientFactory.create_client(db)
-                logger.info("OpenAI client created successfully")
             except ValueError as e:
-                logger.error(f"Failed to create OpenAI client: {str(e)}")
-                raise HTTPException(status_code=400, detail=str(e))
+                raise HTTPException(status_code=400, detail="Request failed. Check the configuration.")
             
             # Test with a simple completion
             try:
-                logger.info(f"Testing chat completion with model: {config.chat_model}")
                 response = client.chat.completions.create(
                     model=config.chat_model,
                     messages=[{"role": "user", "content": "Test"}],
                     max_tokens=5
                 )
-                logger.info("OpenAI API call successful")
                 return {"message": "OpenAI connection successful", "status": "ok", "model": config.chat_model}
             except Exception as e:
-                logger.error(f"OpenAI API call failed: {str(e)}", exc_info=True)
-                logger.error(f"Exception type: {type(e).__name__}")
-                logger.error(f"Exception repr: {repr(e)}")
-                
-                # Get the string representation
                 error_str = str(e)
-                logger.error(f"Error string: '{error_str}'")
-                logger.error(f"Error string type: {type(error_str)}")
-                logger.error(f"Error string repr: {repr(error_str)}")
-                
                 # Check if it's an authentication error
                 if "401" in error_str or "api_key" in error_str.lower():
                     raise HTTPException(status_code=401, detail="Invalid API key")
                 elif "404" in error_str:
                     raise HTTPException(status_code=404, detail=f"Model '{config.chat_model}' not found or not accessible")
                 else:
-                    raise HTTPException(status_code=500, detail=f"OpenAI API error: {error_str}")
+                    raise HTTPException(status_code=500, detail="OpenAI request failed")
             
         elif config.ai_provider == "azure":
             if not config.azure_openai_api_key or not config.azure_openai_endpoint:
@@ -467,7 +425,7 @@ def test_ai_connection(
             try:
                 client = AIClientFactory.create_client(db)
             except ValueError as e:
-                raise HTTPException(status_code=400, detail=str(e))
+                raise HTTPException(status_code=400, detail="Request failed. Check the configuration.")
             
             try:
                 response = client.chat.completions.create(
@@ -483,19 +441,15 @@ def test_ai_connection(
                 elif "404" in str(e):
                     raise HTTPException(status_code=404, detail=f"Deployment '{config.azure_openai_chat_deployment}' not found")
                 else:
-                    raise HTTPException(status_code=500, detail=f"Azure OpenAI API error: {str(e)}")
+                    raise HTTPException(status_code=500, detail="Azure OpenAI API error")
             
         else:
             raise HTTPException(status_code=400, detail=f"Unknown AI provider: {config.ai_provider}")
             
-    except HTTPException as he:
-        # Log HTTP exceptions before re-raising
-        logger.error(f"HTTP exception in test_ai_connection: {he.status_code} - {he.detail}")
+    except HTTPException:
         raise
-    except Exception as e:
-        # Log unexpected errors
-        logger.error("Unexpected error in test_ai_connection:", extra={"error": str(e), "type": type(e).__name__}, exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Unexpected error: {str(e)}")
+    except Exception:
+        raise HTTPException(status_code=500, detail="Could not test the AI connection")
 
 @router.post("/ai-provider/switch")
 def switch_ai_provider(
@@ -534,8 +488,10 @@ def switch_ai_provider(
         
         return {"message": f"AI provider switched to {provider_config.provider}", "restart_required": False}
         
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Request failed. Check the configuration.")
 
 @router.post("/config/openai")
 def update_openai_config(
@@ -544,26 +500,13 @@ def update_openai_config(
     current_user: User = Depends(require_admin_flexible)
 ):
     """Update OpenAI configuration"""
-    from loguru import logger
-    
     api_key = openai_config.get("api_key")
     
     if not api_key:
         raise HTTPException(status_code=400, detail="API key is required")
     
-    logger.info(f"Saving OpenAI API key, length: {len(api_key)}")
-    
-    # Store in database
     save_setting_to_db(db, "openai_api_key", api_key, "OpenAI API key for document processing")
-    
-    # Verify it was saved
-    saved = db.query(SettingsModel).filter(SettingsModel.key == "openai_api_key").first()
-    if saved:
-        logger.info(f"Key saved successfully, db length: {len(saved.value) if saved.value else 0}")
-    else:
-        logger.error("Key not found in database after save!")
-    
-    return {"message": "OpenAI configuration updated successfully", "key_length": len(api_key)}
+    return {"message": "OpenAI configuration updated successfully"}
 
 @router.post("/config/ai-limits")
 def update_ai_limits(
@@ -611,6 +554,22 @@ def update_file_settings(
     
     return {"message": "File settings updated successfully"}
 
+def _validate_tools(values):
+    settings = get_settings()
+    for key in ("tesseract_path", "poppler_path"):
+        value = values.get(key)
+        if not value:
+            continue
+        selected = next((path for path in settings.ocr_paths(key) if path == value), None)
+        if not selected:
+            raise HTTPException(status_code=400, detail="Use an OCR installation configured on the server")
+        tool = Path(selected)
+        if key == "poppler_path":
+            tool = tool / "pdftoppm"
+        if not tool.is_file():
+            raise HTTPException(status_code=400, detail="OCR tool unavailable on this server")
+
+
 @router.post("/config/ocr-tools")
 def update_ocr_tools(
     ocr_tools: Dict[str, str],
@@ -623,21 +582,10 @@ def update_ocr_tools(
     unauthenticated callers to change them would be a remote-code-execution
     primitive.
     """
-    tesseract_path = ocr_tools.get("tesseract_path")
-    poppler_path = ocr_tools.get("poppler_path")
-    
-    if tesseract_path:
-        # Verify tesseract exists
-        if not Path(tesseract_path).exists():
-            raise HTTPException(status_code=400, detail=f"Tesseract not found at: {tesseract_path}")
-        save_setting_to_db(db, "tesseract_path", tesseract_path, "Path to Tesseract OCR binary")
-    
-    if poppler_path:
-        # Verify poppler exists
-        if not Path(poppler_path).exists():
-            raise HTTPException(status_code=400, detail=f"Poppler tools not found at: {poppler_path}")
-        save_setting_to_db(db, "poppler_path", poppler_path, "Path to Poppler tools directory")
-    
+    _validate_tools(ocr_tools)
+    for key in ("tesseract_path", "poppler_path"):
+        if ocr_tools.get(key):
+            save_setting_to_db(db, key, ocr_tools[key])
     return {"message": "OCR tool paths updated successfully"}
 
 @router.post("/config/folders")
@@ -687,8 +635,10 @@ def export_configuration(
             settings=settings_dict
         )
 
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Request failed. Check the configuration.")
 
 @router.post("/import")
 async def import_configuration(
@@ -710,6 +660,9 @@ async def import_configuration(
         if "settings" not in config_data:
             raise HTTPException(status_code=400, detail="Invalid configuration file format")
         
+        if not isinstance(config_data["settings"], dict):
+            raise HTTPException(status_code=400, detail="Invalid settings")
+        _validate_tools(config_data["settings"])
         # Import settings
         imported_count = 0
         for key, value in config_data["settings"].items():
@@ -727,8 +680,10 @@ async def import_configuration(
         
     except json.JSONDecodeError:
         raise HTTPException(status_code=400, detail="Invalid JSON file")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Request failed. Check the configuration.")
 
 @router.post("/backup")
 async def backup_system(
@@ -785,8 +740,10 @@ async def backup_system(
             "message": "Backup created successfully"
         }
         
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Request failed. Check the configuration.")
 
 @router.get("/backup/{backup_id}")
 def download_backup(
@@ -808,16 +765,9 @@ def download_backup(
     if not re.fullmatch(r"[A-Za-z0-9_\-]+", backup_id):
         raise HTTPException(status_code=400, detail="Invalid backup id")
 
-    backups_base = Path("data/backups").resolve()
-    zip_path = (backups_base / f"backup_{backup_id}.zip").resolve()
-
-    # Ensure the resolved path stays inside the backups directory.
     try:
-        zip_path.relative_to(backups_base)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="Invalid backup id")
-
-    if not zip_path.exists():
+        zip_path = select_archive(Path("data/backups"), f"backup_{backup_id}.zip", ".zip")
+    except FileNotFoundError:
         raise HTTPException(status_code=404, detail="Backup not found")
 
     return FileResponse(
@@ -900,8 +850,10 @@ def download_logs(
                 }
             )
             
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to create logs archive: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to create logs archive")
 
 @router.post("/initialize-defaults")
 def initialize_default_settings_endpoint(
@@ -922,5 +874,7 @@ def initialize_default_settings_endpoint(
                 "message": "All default settings already exist in database",
                 "created_settings": []
             }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to initialize default settings: {str(e)}")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=500, detail="Failed to initialize default settings")

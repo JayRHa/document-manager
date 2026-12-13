@@ -343,12 +343,8 @@ function createSafeAlert(message, type = 'info', dismissible = true) {
 function validateSearchQuery(query) {
     if (!query) return '';
     
-    // Remove potentially dangerous characters
-    return query
-        .replace(/[<>]/g, '')
-        .replace(/javascript:/gi, '')
-        .replace(/on\w+\s*=/gi, '')
-        .trim();
+    // A query is plain text. Render results with textContent.
+    return String(query).trim();
 }
 
 /**

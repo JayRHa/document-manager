@@ -1681,16 +1681,17 @@ async function performSearch() {
             <div class="text-center py-4">
                 <i class="fas fa-exclamation-triangle text-warning fs-1"></i>
                 <p class="text-muted mt-3 mb-0">Search failed</p>
-                <small class="text-muted">${error.message}</small>
+                <small class="text-muted">Please try again.</small>
                 <div class="mt-3">
-                    <button class="btn btn-sm btn-outline-secondary" onclick="tryFallbackSearch('${query}')">
+                    <button class="btn btn-sm btn-outline-secondary">
                         Try Simple Search
                     </button>
                 </div>
             </div>
         `;
         
-        showAlert(`Search failed: ${error.message}`, 'danger');
+        container.querySelector('button').addEventListener('click', () => tryFallbackSearch(query));
+        showAlert('Search failed', 'danger');
     }
 }
 
@@ -1725,23 +1726,23 @@ function displaySearchResults(results) {
         try {
             const documentsHtml = documents.map(doc => {
                 return `
-                    <div class="search-result-item card glass-effect hover-lift mb-3" onclick="openDocumentModal('${doc.id}')" style="cursor: pointer;">
+                    <div class="search-result-item card glass-effect hover-lift mb-3" style="cursor: pointer;">
                         <div class="card-body">
                             <h6 class="card-title mb-2">
                                 <i class="fas fa-file-alt text-primary me-2"></i>
-                                ${doc.title || doc.filename || 'Untitled Document'}
+                                ${escapeHtml(doc.title || doc.filename || 'Untitled Document')}
                             </h6>
                             <div class="row mb-2">
                                 <div class="col-md-6">
                                     <small class="search-meta">
                                         <i class="fas fa-building me-1"></i>
-                                        ${doc.correspondent?.name || 'Unknown Correspondent'}
+                                        ${escapeHtml(doc.correspondent?.name || 'Unknown Correspondent')}
                                     </small>
                                 </div>
                                 <div class="col-md-6">
                                     <small class="search-meta">
                                         <i class="fas fa-tag me-1"></i>
-                                        ${doc.doctype?.name || 'Unknown Type'}
+                                        ${escapeHtml(doc.doctype?.name || 'Unknown Type')}
                                     </small>
                                 </div>
                             </div>
@@ -1756,13 +1757,13 @@ function displaySearchResults(results) {
                             ` : ''}
                             ${doc.summary ? `
                                 <p class="search-summary mb-2">
-                                    ${doc.summary.substring(0, 250)}${doc.summary.length > 250 ? '...' : ''}
+                                    ${escapeHtml(doc.summary.substring(0, 250))}${doc.summary.length > 250 ? '...' : ''}
                                 </p>
                             ` : ''}
                             ${doc.tags && doc.tags.length > 0 ? `
                                 <div class="mt-2">
                                     ${doc.tags.slice(0, 5).map(tag => `
-                                        <span class="badge bg-secondary me-1">${tag.name}</span>
+                                        <span class="badge bg-secondary me-1">${escapeHtml(tag.name)}</span>
                                     `).join('')}
                                     ${doc.tags.length > 5 ? `<span class="badge bg-light text-dark">+${doc.tags.length - 5} more</span>` : ''}
                                 </div>
@@ -1781,6 +1782,9 @@ function displaySearchResults(results) {
                 </div>
                 ${documentsHtml}
             `;
+            container.querySelectorAll('.search-result-item').forEach((item, index) => {
+                item.addEventListener('click', () => openDocumentModal(documents[index].id));
+            });
             
             
         } catch (error) {
@@ -1789,7 +1793,7 @@ function displaySearchResults(results) {
                 <div class="text-center py-4">
                     <i class="fas fa-exclamation-triangle text-warning fs-1"></i>
                     <p class="text-muted mt-3 mb-0">Error rendering search results.</p>
-                    <small class="text-muted">${error.message}</small>
+                    <small class="text-muted">Please try again.</small>
                 </div>
             `;
         }
@@ -1933,7 +1937,7 @@ async function refreshStagingFiles() {
             <div class="text-center py-4">
                 <i class="fas fa-exclamation-triangle fa-2x text-warning mb-2"></i>
                 <p class="text-muted mb-0">Failed to load staging files</p>
-                <small class="text-muted">${error.message}</small>
+                <small class="text-muted">Please try again.</small>
             </div>
         `;
         showAlert('Failed to load staging files: ' + error.message, 'danger');
@@ -2571,26 +2575,22 @@ function displaySavedSearches() {
         return;
     }
     
-    container.innerHTML = savedSearches.map(search => `
-        <div class="d-flex justify-content-between align-items-center p-2 border rounded mb-2">
+    container.replaceChildren(...savedSearches.filter(search => Number.isSafeInteger(search?.id)).map(search => {
+        const row = document.createElement('div');
+        row.className = 'd-flex justify-content-between align-items-center p-2 border rounded mb-2';
+        row.innerHTML = `<div><strong></strong><br><small class="text-muted"></small></div>
             <div>
-                <strong>${search.query}</strong>
-                <br>
-                <small class="text-muted">
-                    ${search.semantic ? 'Semantic' : 'Text'} search • 
-                    ${new Date(search.timestamp).toLocaleDateString()}
-                </small>
-            </div>
-            <div>
-                <button class="btn btn-sm btn-outline-primary me-1" onclick="loadSavedSearch(${search.id})" title="Load search">
-                    <i class="fas fa-play"></i>
-                </button>
-                <button class="btn btn-sm btn-outline-danger" onclick="deleteSavedSearch(${search.id})" title="Delete">
-                    <i class="fas fa-trash"></i>
-                </button>
-            </div>
-        </div>
-    `).join('');
+                <button class="btn btn-sm btn-outline-primary me-1" title="Load search"><i class="fas fa-play"></i></button>
+                <button class="btn btn-sm btn-outline-danger" title="Delete"><i class="fas fa-trash"></i></button>
+            </div>`;
+        row.querySelector('strong').textContent = search.query;
+        row.querySelector('small').textContent =
+            (search.semantic ? 'Semantic' : 'Text') + ' search • ' + new Date(search.timestamp).toLocaleDateString();
+        const [load, remove] = row.querySelectorAll('button');
+        load.addEventListener('click', () => loadSavedSearch(search.id));
+        remove.addEventListener('click', () => deleteSavedSearch(search.id));
+        return row;
+    }));
 }
 
 function loadSavedSearch(searchId) {
@@ -3901,82 +3901,52 @@ async function openDocumentModal(documentId) {
 async function loadDocumentViewer(documentId) {
     console.log('Loading document viewer for document:', documentId);
     const viewer = document.getElementById('document-viewer');
-    if (!viewer) {
-        console.error('Document viewer element not found');
-        return;
+    if (!viewer) return;
+    const name = currentDocument.original_filename || currentDocument.filename || '';
+    const ext = name.split('.').pop().toLowerCase();
+    const base = API_BASE + '/documents/' + encodeURIComponent(documentId);
+    viewer.replaceChildren();
+    const preview = document.createElement('div');
+    preview.className = 'document-preview';
+    viewer.append(preview);
+
+    function showDownload(message) {
+        preview.className = 'no-preview';
+        const title = document.createElement('h5');
+        title.textContent = message;
+        const link = document.createElement('a');
+        link.className = 'btn btn-primary mt-3';
+        link.href = base + '/download';
+        link.textContent = 'Download file';
+        preview.replaceChildren(title, link);
     }
-    
-    const fileName = currentDocument.original_filename || currentDocument.filename;
-    const fileExtension = fileName ? fileName.split('.').pop().toLowerCase() : '';
-    console.log('File name:', fileName, 'Extension:', fileExtension);
-    
-    // Clear previous content
-    viewer.innerHTML = '';
-    
-    try {
-        if (fileExtension === 'pdf') {
-            console.log('Loading PDF viewer...');
-            // PDF viewer
-            viewer.innerHTML = `
-                <iframe src="${API_BASE}/documents/${documentId}/file" 
-                        type="application/pdf" 
-                        width="100%" 
-                        height="800px"
-                        style="min-height: 70vh;">
-                    <p>Your browser doesn't support PDF viewing. 
-                       <a href="${API_BASE}/documents/${documentId}/download" target="_blank">Download the PDF</a>
-                    </p>
-                </iframe>
-            `;
-        } else if (['jpg', 'jpeg', 'png', 'bmp', 'tiff', 'gif'].includes(fileExtension)) {
-            // Image viewer
-            viewer.innerHTML = `
-                <div class="document-preview">
-                    <img src="${API_BASE}/documents/${documentId}/file" 
-                         alt="${fileName}" 
-                         style="max-width: 100%; height: auto;">
-                </div>
-            `;
-        } else if (['txt', 'md'].includes(fileExtension)) {
-            // Text file viewer
-            const textResponse = await authenticatedFetch(`${API_BASE}/documents/${documentId}/file`);
-            const textContent = await textResponse.text();
-            viewer.innerHTML = `
-                <div class="document-preview">
-                    <pre class="document-text">${textContent}</pre>
-                </div>
-            `;
-        } else {
-            // No preview available
-            viewer.innerHTML = `
-                <div class="no-preview">
-                    <i class="fas fa-file"></i>
-                    <h5>No Preview Available</h5>
-                    <p>File type: ${fileExtension.toUpperCase()}</p>
-                    <div class="mt-3">
-                        <a href="${API_BASE}/documents/${documentId}/download" 
-                           class="btn btn-primary" target="_blank">
-                            <i class="fas fa-download me-2"></i>Download File
-                        </a>
-                    </div>
-                </div>
-            `;
+
+    if (ext === 'pdf') {
+        const frame = document.createElement('iframe');
+        frame.title = name;
+        frame.src = base + '/file';
+        frame.style.cssText = 'width:100%;height:800px;min-height:70vh';
+        viewer.replaceChildren(frame);
+    } else if (['jpg', 'jpeg', 'png', 'bmp', 'tiff', 'gif'].includes(ext)) {
+        const img = document.createElement('img');
+        img.alt = name;
+        img.style.cssText = 'max-width:100%;height:auto';
+        img.addEventListener('error', () => showDownload('Image preview unavailable'));
+        img.src = base + '/file';
+        preview.append(img);
+    } else if (['txt', 'md'].includes(ext)) {
+        try {
+            const response = await authenticatedFetch(base + '/file');
+            if (!response.ok) throw new Error('Preview unavailable');
+            const pre = document.createElement('pre');
+            pre.className = 'document-text';
+            pre.textContent = await response.text();
+            preview.append(pre);
+        } catch {
+            showDownload('Text preview unavailable');
         }
-    } catch (error) {
-        console.error('Failed to load document viewer:', error);
-        viewer.innerHTML = `
-            <div class="no-preview">
-                <i class="fas fa-exclamation-triangle text-warning"></i>
-                <h5>Error Loading Document</h5>
-                <p>Could not load the document for viewing.</p>
-                <div class="mt-3">
-                    <a href="${API_BASE}/documents/${documentId}/download" 
-                       class="btn btn-primary" target="_blank">
-                        <i class="fas fa-download me-2"></i>Download File
-                    </a>
-                </div>
-            </div>
-        `;
+    } else {
+        showDownload('No preview for ' + (ext.toUpperCase() || 'this file'));
     }
 }
 
@@ -5948,30 +5918,16 @@ async function loadOCRContent(documentId) {
             throw new Error(`HTTP ${response.status}: ${response.statusText}`);
         }
         
-        const document = await response.json();
-        
-        console.log('OCR data loaded for document:', {
-            documentId: docId,
-            title: document.title || document.original_filename,
-            hasFullText: !!document.full_text,
-            fullTextLength: document.full_text ? document.full_text.length : 0,
-            fullTextPreview: document.full_text ? document.full_text.substring(0, 100) + '...' : 'none'
-        });
-        
-        if (document.full_text && document.full_text.trim()) {
-            contentDiv.innerHTML = `
-                <div class="ocr-text-display">
-                    <div class="mb-2">
-                        <small class="text-muted">
-                            <i class="fas fa-info-circle me-1"></i>
-                            Extracted text content (${document.full_text.length} characters)
-                        </small>
-                    </div>
-                    <div class="ocr-text-content">
-                        ${document.full_text.replace(/\n/g, '<br>')}
-                    </div>
-                </div>
-            `;
+        const result = await response.json();
+        if (currentDocument && String(currentDocument.id) !== String(docId)) return;
+        if (result.full_text?.trim()) {
+            contentDiv.innerHTML = `<div class="ocr-text-display">
+                <small class="text-muted"></small>
+                <div class="ocr-text-content" style="white-space:pre-wrap"></div>
+            </div>`;
+            contentDiv.querySelector('small').textContent =
+                'Extracted text content (' + result.full_text.length + ' characters)';
+            contentDiv.querySelector('.ocr-text-content').textContent = result.full_text;
         } else {
             contentDiv.innerHTML = `
                 <div class="text-center text-muted py-3">
@@ -5987,7 +5943,7 @@ async function loadOCRContent(documentId) {
             <div class="text-center text-danger py-3">
                 <i class="fas fa-exclamation-triangle fa-2x mb-2"></i>
                 <p class="mb-0">Failed to load OCR content</p>
-                <small>${error.message}</small>
+                <small>Please try again.</small>
             </div>
         `;
     }
@@ -5995,52 +5951,42 @@ async function loadOCRContent(documentId) {
 
 // Search in OCR content
 function searchInOCR() {
-    const searchTerm = document.getElementById('ocr-search').value.toLowerCase();
-    const ocrContent = document.getElementById('ocr-text-content');
-    const resultsSpan = document.getElementById('ocr-search-results');
-    
-    if (!searchTerm) {
-        clearOCRSearch();
+    const term = document.getElementById('ocr-search').value;
+    const target = document.querySelector('#ocr-text-content .ocr-text-content');
+    const status = document.getElementById('ocr-search-results');
+    if (!target) {
+        status.textContent = term ? 'No content to search' : '';
         return;
     }
-    
-    // Get the original text content
-    const originalText = ocrContent.textContent || ocrContent.innerText;
-    
-    if (!originalText) {
-        resultsSpan.textContent = 'No content to search';
+    const text = target.textContent;
+    if (!term) {
+        target.textContent = text;
+        status.textContent = '';
         return;
     }
-    
-    // Count matches
-    const matches = (originalText.toLowerCase().match(new RegExp(searchTerm, 'g')) || []).length;
-    
-    if (matches > 0) {
-        // Highlight matches
-        const highlightedText = originalText.replace(
-            new RegExp(`(${searchTerm})`, 'gi'),
-            '<mark>$1</mark>'
-        );
-        ocrContent.innerHTML = highlightedText.replace(/\n/g, '<br>');
-        resultsSpan.textContent = `${matches} match${matches > 1 ? 'es' : ''} found`;
-        resultsSpan.className = 'small text-success mt-1';
-    } else {
-        resultsSpan.textContent = 'No matches found';
-        resultsSpan.className = 'small text-muted mt-1';
+    const fragment = document.createDocumentFragment();
+    let start = 0;
+    let count = 0;
+    for (const match of text.matchAll(new RegExp(escapeRegex(term), 'gi'))) {
+        count++;
+        // Keep the DOM bounded for long scans with frequent matches.
+        if (count > 500) continue;
+        fragment.append(text.slice(start, match.index));
+        const marker = document.createElement('mark');
+        marker.textContent = match[0];
+        fragment.append(marker);
+        start = match.index + match[0].length;
     }
+    fragment.append(text.slice(start));
+    target.replaceChildren(fragment);
+    status.textContent = count ? count + (count === 1 ? ' match' : ' matches') +
+        (count > 500 ? ' (first 500 highlighted)' : '') : 'No matches found';
+    status.className = 'small mt-1 ' + (count ? 'text-success' : 'text-muted');
 }
 
-// Clear OCR search
 function clearOCRSearch() {
     document.getElementById('ocr-search').value = '';
-    const resultsSpan = document.getElementById('ocr-search-results');
-    resultsSpan.textContent = '';
-    
-    // Reload OCR content to remove highlights
-    const documentId = document.getElementById('edit-document-id').value;
-    if (documentId) {
-        loadOCRContent(documentId);
-    }
+    searchInOCR();
 }
 
 // Delete document function
@@ -6296,95 +6242,86 @@ let selectedDoctypes = [];
 let selectedSearchCorrespondents = [];
 let selectedSearchDoctypes = [];
 
-function populateCorrespondentsMultiselect() {
-    // Documents filter correspondents
-    const dropdown = document.querySelector('#correspondent-dropdown .correspondent-dropdown-content');
-    if (dropdown) {
-        dropdown.innerHTML = correspondents.map(correspondent => `
-            <div class="correspondent-option" onclick="toggleCorrespondentSelection('${correspondent.id}', '${correspondent.name.replace(/'/g, "\\'")}')">
-                <input type="checkbox" class="form-check-input" id="correspondent-${correspondent.id}" ${selectedCorrespondents.includes(correspondent.id) ? 'checked' : ''}>
-                <span class="correspondent-name">${correspondent.name} (${correspondent.document_count || 0})</span>
-            </div>
-        `).join('');
+function renderFilterOptions(type, items, selected, toggle, search) {
+    const prefix = search ? 'search-' : '';
+    const key = prefix + (type === 'tag' ? 'tags' : type);
+    const menu = document.querySelector('#' + key + '-dropdown [class$="-dropdown-content"]');
+    if (!menu) return;
+    const rows = type === 'tag'
+        ? [...items].sort((a, b) => (b.document_count || 0) - (a.document_count || 0)) : items;
+    menu.replaceChildren(...rows.map(item => {
+        const label = document.createElement('label');
+        label.className = type + '-option';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.className = 'form-check-input';
+        input.id = prefix + type + '-' + item.id;
+        input.checked = selected.includes(item.id);
+        input.addEventListener('change', () => toggle(item.id, item.name, item.color));
+        label.append(input);
+        if (type === 'tag') {
+            const dot = document.createElement('div');
+            dot.className = 'tag-color';
+            dot.style.backgroundColor = item.color || '#64748b';
+            label.append(dot);
+        }
+        const name = document.createElement('span');
+        name.className = type + '-name';
+        name.textContent = item.name;
+        const count = document.createElement('span');
+        count.className = type + '-count';
+        count.textContent = ' (' + (item.document_count || 0) + ')';
+        label.append(name, count);
+        return label;
+    }));
+}
+
+function renderSelectedFilters(id, type, placeholder, items, selected, remove) {
+    const display = document.getElementById(id);
+    if (!display) return;
+    const list = document.createElement(selected.length ? 'div' : 'span');
+    list.className = selected.length ? type + '-list' : 'placeholder';
+    if (!selected.length) list.textContent = placeholder;
+    for (const item of items.filter(item => selected.includes(item.id))) {
+        const chip = document.createElement('span');
+        chip.className = type + '-item';
+        if (type === 'tag') chip.style.backgroundColor = item.color || '#64748b';
+        chip.textContent = item.name;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'fas fa-times border-0 bg-transparent remove-' + type;
+        button.setAttribute('aria-label', 'Remove ' + item.name);
+        button.addEventListener('click', event => remove(item.id, event));
+        chip.append(button);
+        list.append(chip);
     }
+    const icon = document.createElement('i');
+    icon.className = 'fas fa-chevron-down ms-auto chevron';
+    display.replaceChildren(list, icon);
+}
+
+function populateCorrespondentsMultiselect() {
+    renderFilterOptions('correspondent', correspondents, selectedCorrespondents, toggleCorrespondentSelection, false);
 }
 
 function populateSearchCorrespondentsMultiselect() {
-    // Search filter correspondents
-    const searchDropdown = document.querySelector('#search-correspondent-dropdown .search-correspondent-dropdown-content');
-    console.log('populateSearchCorrespondentsMultiselect - dropdown found:', searchDropdown);
-    console.log('correspondents data:', correspondents);
-    if (searchDropdown) {
-        searchDropdown.innerHTML = correspondents.map(correspondent => `
-            <div class="correspondent-option" onclick="toggleSearchCorrespondentSelection('${correspondent.id}', '${correspondent.name.replace(/'/g, "\\'")}')">
-                <input type="checkbox" class="form-check-input" id="search-correspondent-${correspondent.id}" ${selectedSearchCorrespondents.includes(correspondent.id) ? 'checked' : ''}>
-                <span class="correspondent-name">${correspondent.name} (${correspondent.document_count || 0})</span>
-            </div>
-        `).join('');
-        console.log('populated search correspondents:', correspondents.length);
-    }
+    renderFilterOptions('correspondent', correspondents, selectedSearchCorrespondents, toggleSearchCorrespondentSelection, true);
 }
 
 function populateDoctypesMultiselect() {
-    // Documents filter doctypes
-    const dropdown = document.querySelector('#doctype-dropdown .doctype-dropdown-content');
-    if (dropdown) {
-        dropdown.innerHTML = doctypes.map(doctype => `
-            <div class="doctype-option" onclick="toggleDoctypeSelection('${doctype.id}', '${doctype.name.replace(/'/g, "\\'")}')">
-                <input type="checkbox" class="form-check-input" id="doctype-${doctype.id}" ${selectedDoctypes.includes(doctype.id) ? 'checked' : ''}>
-                <span class="doctype-name">${doctype.name} (${doctype.document_count || 0})</span>
-            </div>
-        `).join('');
-    }
+    renderFilterOptions('doctype', doctypes, selectedDoctypes, toggleDoctypeSelection, false);
 }
 
 function populateSearchDoctypesMultiselect() {
-    // Search filter doctypes
-    const searchDropdown = document.querySelector('#search-doctype-dropdown .search-doctype-dropdown-content');
-    if (searchDropdown) {
-        searchDropdown.innerHTML = doctypes.map(doctype => `
-            <div class="doctype-option" onclick="toggleSearchDoctypeSelection('${doctype.id}', '${doctype.name.replace(/'/g, "\\'")}')">
-                <input type="checkbox" class="form-check-input" id="search-doctype-${doctype.id}" ${selectedSearchDoctypes.includes(doctype.id) ? 'checked' : ''}>
-                <span class="doctype-name">${doctype.name} (${doctype.document_count || 0})</span>
-            </div>
-        `).join('');
-    }
+    renderFilterOptions('doctype', doctypes, selectedSearchDoctypes, toggleSearchDoctypeSelection, true);
 }
 
 function populateTagsMultiselect() {
-    // Documents filter tags
-    const dropdown = document.querySelector('#tags-dropdown .tags-dropdown-content');
-    if (dropdown) {
-        // Sort tags by document count (most used first)
-        const sortedTags = [...tags].sort((a, b) => (b.document_count || 0) - (a.document_count || 0));
-        
-        dropdown.innerHTML = sortedTags.map(tag => `
-            <div class="tag-option" onclick="toggleTagSelection('${tag.id}', '${tag.name.replace(/'/g, "\\'")}', '${tag.color || '#64748b'}')">
-                <input type="checkbox" class="form-check-input" id="tag-${tag.id}" ${selectedTags.includes(tag.id) ? 'checked' : ''}>
-                <div class="tag-color" style="background-color: ${tag.color || '#64748b'}"></div>
-                <span class="tag-name">${tag.name}</span>
-                <span class="tag-count">(${tag.document_count || 0})</span>
-            </div>
-        `).join('');
-    }
+    renderFilterOptions('tag', tags, selectedTags, toggleTagSelection, false);
 }
 
 function populateSearchTagsMultiselect() {
-    // Search filter tags
-    const searchDropdown = document.querySelector('#search-tags-dropdown .tags-dropdown-content');
-    if (searchDropdown) {
-        // Sort tags by document count (most used first)
-        const sortedTags = [...tags].sort((a, b) => (b.document_count || 0) - (a.document_count || 0));
-        
-        searchDropdown.innerHTML = sortedTags.map(tag => `
-            <div class="tag-option" onclick="toggleSearchTagSelection('${tag.id}', '${tag.name.replace(/'/g, "\\'")}', '${tag.color || '#64748b'}')">
-                <input type="checkbox" class="form-check-input" id="search-tag-${tag.id}" ${selectedSearchTags.includes(tag.id) ? 'checked' : ''}>
-                <div class="tag-color" style="background-color: ${tag.color || '#64748b'}"></div>
-                <span class="tag-name">${tag.name}</span>
-                <span class="tag-count">(${tag.document_count || 0})</span>
-            </div>
-        `).join('');
-    }
+    renderFilterOptions('tag', tags, selectedSearchTags, toggleSearchTagSelection, true);
 }
 
 function toggleTagsDropdown() {
@@ -6779,56 +6716,13 @@ function toggleSearchTagSelection(tagId, tagName, tagColor) {
 }
 
 function updateSelectedTagsDisplay() {
-    const display = document.getElementById('selected-tags-display');
-    const chevron = display.querySelector('.fas');
-    
-    if (selectedTags.length === 0) {
-        display.innerHTML = `
-            <span class="placeholder">All Tags</span>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    } else {
-        const selectedTagObjects = tags.filter(tag => selectedTags.includes(tag.id));
-        const tagListHtml = selectedTagObjects.map(tag => `
-            <span class="tag-item" style="background-color: ${tag.color || '#64748b'}">
-                ${tag.name}
-                <i class="fas fa-times remove-tag" onclick="removeTagFromSelection('${tag.id}', event)"></i>
-            </span>
-        `).join('');
-        
-        display.innerHTML = `
-            <div class="tag-list">
-                ${tagListHtml}
-            </div>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    }
+    renderSelectedFilters('selected-tags-display', 'tag', 'All Tags',
+        tags, selectedTags, removeTagFromSelection);
 }
 
 function updateSelectedSearchTagsDisplay() {
-    const display = document.getElementById('search-selected-tags-display');
-    
-    if (selectedSearchTags.length === 0) {
-        display.innerHTML = `
-            <span class="placeholder">All Tags</span>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    } else {
-        const selectedTagObjects = tags.filter(tag => selectedSearchTags.includes(tag.id));
-        const tagListHtml = selectedTagObjects.map(tag => `
-            <span class="tag-item" style="background-color: ${tag.color || '#64748b'}">
-                ${tag.name}
-                <i class="fas fa-times remove-tag" onclick="removeSearchTagFromSelection('${tag.id}', event)"></i>
-            </span>
-        `).join('');
-        
-        display.innerHTML = `
-            <div class="tag-list">
-                ${tagListHtml}
-            </div>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    }
+    renderSelectedFilters('search-selected-tags-display', 'tag', 'All Tags',
+        tags, selectedSearchTags, removeSearchTagFromSelection);
 }
 
 function removeTagFromSelection(tagId, event) {
@@ -6856,108 +6750,24 @@ function removeSearchTagFromSelection(tagId, event) {
 
 // Correspondent Display Functions
 function updateSelectedCorrespondentsDisplay() {
-    const display = document.getElementById('selected-correspondent-display');
-    
-    if (selectedCorrespondents.length === 0) {
-        display.innerHTML = `
-            <span class="placeholder">All Correspondents</span>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    } else {
-        const selectedCorrespondentObjects = correspondents.filter(correspondent => selectedCorrespondents.includes(correspondent.id));
-        const correspondentListHtml = selectedCorrespondentObjects.map(correspondent => `
-            <span class="correspondent-item">
-                ${correspondent.name}
-                <i class="fas fa-times remove-correspondent" onclick="removeCorrespondentFromSelection('${correspondent.id}', event)"></i>
-            </span>
-        `).join('');
-        
-        display.innerHTML = `
-            <div class="correspondent-list">
-                ${correspondentListHtml}
-            </div>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    }
+    renderSelectedFilters('selected-correspondent-display', 'correspondent', 'All Correspondents',
+        correspondents, selectedCorrespondents, removeCorrespondentFromSelection);
 }
 
 function updateSelectedSearchCorrespondentsDisplay() {
-    const display = document.getElementById('selected-search-correspondent-display');
-    
-    if (selectedSearchCorrespondents.length === 0) {
-        display.innerHTML = `
-            <span class="placeholder">All Correspondents</span>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    } else {
-        const selectedCorrespondentObjects = correspondents.filter(correspondent => selectedSearchCorrespondents.includes(correspondent.id));
-        const correspondentListHtml = selectedCorrespondentObjects.map(correspondent => `
-            <span class="correspondent-item">
-                ${correspondent.name}
-                <i class="fas fa-times remove-correspondent" onclick="removeSearchCorrespondentFromSelection('${correspondent.id}', event)"></i>
-            </span>
-        `).join('');
-        
-        display.innerHTML = `
-            <div class="correspondent-list">
-                ${correspondentListHtml}
-            </div>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    }
+    renderSelectedFilters('selected-search-correspondent-display', 'correspondent', 'All Correspondents',
+        correspondents, selectedSearchCorrespondents, removeSearchCorrespondentFromSelection);
 }
 
 // DocType Display Functions
 function updateSelectedDoctypesDisplay() {
-    const display = document.getElementById('selected-doctype-display');
-    
-    if (selectedDoctypes.length === 0) {
-        display.innerHTML = `
-            <span class="placeholder">All Types</span>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    } else {
-        const selectedDoctypeObjects = doctypes.filter(doctype => selectedDoctypes.includes(doctype.id));
-        const doctypeListHtml = selectedDoctypeObjects.map(doctype => `
-            <span class="doctype-item">
-                ${doctype.name}
-                <i class="fas fa-times remove-doctype" onclick="removeDoctypeFromSelection('${doctype.id}', event)"></i>
-            </span>
-        `).join('');
-        
-        display.innerHTML = `
-            <div class="doctype-list">
-                ${doctypeListHtml}
-            </div>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    }
+    renderSelectedFilters('selected-doctype-display', 'doctype', 'All Types',
+        doctypes, selectedDoctypes, removeDoctypeFromSelection);
 }
 
 function updateSelectedSearchDoctypesDisplay() {
-    const display = document.getElementById('selected-search-doctype-display');
-    
-    if (selectedSearchDoctypes.length === 0) {
-        display.innerHTML = `
-            <span class="placeholder">All Types</span>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    } else {
-        const selectedDoctypeObjects = doctypes.filter(doctype => selectedSearchDoctypes.includes(doctype.id));
-        const doctypeListHtml = selectedDoctypeObjects.map(doctype => `
-            <span class="doctype-item">
-                ${doctype.name}
-                <i class="fas fa-times remove-doctype" onclick="removeSearchDoctypeFromSelection('${doctype.id}', event)"></i>
-            </span>
-        `).join('');
-        
-        display.innerHTML = `
-            <div class="doctype-list">
-                ${doctypeListHtml}
-            </div>
-            <i class="fas fa-chevron-down ms-auto chevron"></i>
-        `;
-    }
+    renderSelectedFilters('selected-search-doctype-display', 'doctype', 'All Types',
+        doctypes, selectedSearchDoctypes, removeSearchDoctypeFromSelection);
 }
 
 // Remove Functions
@@ -7551,82 +7361,46 @@ function updateReviewStep(config = null) {
     const selectedProvider = document.querySelector('input[name="wizard-ai-provider"]:checked')?.value || 'openai';
     const rootFolder = config?.root_folder || document.getElementById('wizard-root-folder')?.value || '';
     
-    // Update Admin User configuration section
-    const reviewAdminConfig = document.getElementById('review-admin-config');
-    if (reviewAdminConfig) {
-        const username = document.getElementById('wizard-admin-username')?.value || '';
-        const email = document.getElementById('wizard-admin-email')?.value || '';
-        const fullName = document.getElementById('wizard-admin-fullname')?.value || '';
-        
-        reviewAdminConfig.innerHTML = `
-            <dt class="col-sm-4">Username:</dt>
-            <dd class="col-sm-8">${username || 'Not configured'}</dd>
-            
-            <dt class="col-sm-4">Email:</dt>
-            <dd class="col-sm-8">${email || 'Not configured'}</dd>
-            
-            <dt class="col-sm-4">Full Name:</dt>
-            <dd class="col-sm-8">${fullName || 'Not specified'}</dd>
-            
-            <dt class="col-sm-4">Password:</dt>
-            <dd class="col-sm-8">${document.getElementById('wizard-admin-password')?.value ? '••••••••••••' : 'Not configured'}</dd>
-        `;
-    }
-    
-    // Update AI configuration section based on provider
-    const reviewAIConfig = document.getElementById('review-ai-config');
-    if (reviewAIConfig) {
-        let aiConfigHTML = '';
-        
-        if (selectedProvider === 'openai') {
-            const apiKey = config?.openai_api_key || document.getElementById('wizard-openai-api-key')?.value || '';
-            const embeddingModel = config?.embedding_model || document.getElementById('wizard-embedding-model')?.value || 'text-embedding-ada-002';
-            const analysisModel = config?.analysis_model || document.getElementById('wizard-analysis-model')?.value || 'gpt-4o-mini';
-            const chatModel = config?.chat_model || document.getElementById('wizard-chat-model')?.value || 'gpt-4o-mini';
-            
-            aiConfigHTML = `
-                <dt class="col-sm-4">Provider:</dt>
-                <dd class="col-sm-8">OpenAI</dd>
-                
-                <dt class="col-sm-4">API Key:</dt>
-                <dd class="col-sm-8">${apiKey ? '•'.repeat(20) + apiKey.slice(-4) : 'Not configured'}</dd>
-                
-                <dt class="col-sm-4">Embedding Model:</dt>
-                <dd class="col-sm-8">${embeddingModel}</dd>
-                
-                <dt class="col-sm-4">Analysis Model:</dt>
-                <dd class="col-sm-8">${analysisModel}</dd>
-                
-                <dt class="col-sm-4">Chat Model:</dt>
-                <dd class="col-sm-8">${chatModel}</dd>
-            `;
-        } else if (selectedProvider === 'azure') {
-            const azureApiKey = document.getElementById('wizard-azure-api-key')?.value || '';
-            const azureEndpoint = document.getElementById('wizard-azure-endpoint')?.value || '';
-            const azureChatDeployment = document.getElementById('wizard-azure-chat-deployment')?.value || '';
-            const azureEmbeddingsDeployment = document.getElementById('wizard-azure-embeddings-deployment')?.value || '';
-            
-            aiConfigHTML = `
-                <dt class="col-sm-4">Provider:</dt>
-                <dd class="col-sm-8">Azure OpenAI</dd>
-                
-                <dt class="col-sm-4">API Key:</dt>
-                <dd class="col-sm-8">${azureApiKey ? '•'.repeat(20) + azureApiKey.slice(-4) : 'Not configured'}</dd>
-                
-                <dt class="col-sm-4">Endpoint:</dt>
-                <dd class="col-sm-8">${azureEndpoint || 'Not configured'}</dd>
-                
-                <dt class="col-sm-4">Chat Deployment:</dt>
-                <dd class="col-sm-8">${azureChatDeployment || 'Not configured'}</dd>
-                
-                <dt class="col-sm-4">Embeddings Deployment:</dt>
-                <dd class="col-sm-8">${azureEmbeddingsDeployment || 'Not configured'}</dd>
-            `;
+    function review(id, fields) {
+        const list = document.getElementById(id);
+        if (!list) return;
+        list.replaceChildren();
+        for (const [label, value] of fields) {
+            const term = document.createElement('dt');
+            term.className = 'col-sm-4';
+            term.textContent = label;
+            const detail = document.createElement('dd');
+            detail.className = 'col-sm-8';
+            detail.textContent = value || 'Not configured';
+            list.append(term, detail);
         }
-        
-        reviewAIConfig.innerHTML = aiConfigHTML;
     }
-    
+    const value = id => document.getElementById('wizard-' + id)?.value;
+    const masked = secret => secret ? '••••••••' : '';
+    review('review-admin-config', [
+        ['Username', value('admin-username')], ['Email', value('admin-email')],
+        ['Full name', value('admin-fullname')], ['Password', masked(value('admin-password'))]
+    ]);
+    const provider = config?.ai_provider || selectedProvider;
+    if (provider === 'azure') {
+        review('review-ai-config', [
+            ['Provider', 'Azure OpenAI'],
+            ['API key', masked(config?.azure_openai_api_key || value('azure-api-key'))],
+            ['Endpoint', config?.azure_openai_endpoint || value('azure-endpoint')],
+            ['Chat deployment', config?.azure_openai_chat_deployment || value('azure-chat-deployment')],
+            ['Embeddings deployment', config?.azure_openai_embeddings_deployment || value('azure-embeddings-deployment')]
+        ]);
+    } else if (provider === 'openai') {
+        review('review-ai-config', [
+            ['Provider', 'OpenAI'], ['API key', masked(config?.openai_api_key || value('openai-api-key'))],
+            ['Embedding model', config?.embedding_model || value('embedding-model') || 'text-embedding-ada-002'],
+            ['Analysis model', config?.analysis_model || value('analysis-model') || 'gpt-4o-mini'],
+            ['Chat model', config?.chat_model || value('chat-model') || 'gpt-4o-mini']
+        ]);
+    } else {
+        review('review-ai-config', [['Provider', 'Local OCR only']]);
+    }
+
     // Update root folder
     const reviewRootFolder = document.getElementById('review-root-folder');
     if (reviewRootFolder) {

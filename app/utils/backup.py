@@ -2,6 +2,7 @@
 Database and file backup utilities.
 """
 import os
+import re
 import shutil
 import subprocess
 from datetime import datetime
@@ -20,6 +21,18 @@ from ..models import User
 class BackupError(Exception):
     """Backup operation error"""
     pass
+
+
+def select_archive(directory: Path, filename: str, suffix: str) -> Path:
+    """Select an existing, regular archive by exact name inside the server directory."""
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+" + re.escape(suffix), filename):
+        raise ValueError("Invalid archive name")
+    if directory.is_symlink() or not directory.is_dir():
+        raise FileNotFoundError("Backup directory unavailable")
+    for entry in directory.iterdir():
+        if entry.name == filename and not entry.is_symlink() and entry.is_file():
+            return entry
+    raise FileNotFoundError("Backup not found")
 
 
 def _extract_tar_safely(tar: tarfile.TarFile, dest: Path) -> None:
@@ -50,7 +63,7 @@ def _extract_tar_safely(tar: tarfile.TarFile, dest: Path) -> None:
             raise BackupError(f"Refusing to extract special tar member: {member.name!r}")
 
     for member in members:
-        tar.extract(member, dest)
+        tar.extract(member, dest, filter="data")
 
 
 def create_backup(
@@ -76,12 +89,16 @@ def create_backup(
     # Generate backup name with timestamp
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     backup_name = backup_name or f"backup_{timestamp}"
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", backup_name):
+        raise BackupError("Invalid backup name")
     
     # Create backup directory
     backup_base = Path(settings.backup_folder)
-    backup_base.mkdir(parents=True, exist_ok=True)
+    if backup_base.is_symlink():
+        raise BackupError("Select a regular backup directory")
+    backup_base.mkdir(mode=0o700, parents=True, exist_ok=True)
     backup_dir = backup_base / backup_name
-    backup_dir.mkdir(exist_ok=True)
+    backup_dir.mkdir(mode=0o700, exist_ok=False)
     
     backup_info = {
         'name': backup_name,
@@ -154,7 +171,7 @@ def create_backup(
         
     except Exception as e:
         logger.error(f"Backup failed: {e}")
-        backup_info['errors'].append(str(e))
+        backup_info['errors'].append("Backup operation failed")
         
         # Clean up on failure
         if backup_dir.exists():
@@ -278,7 +295,7 @@ def create_backup_archive(backup_dir: Path, output_dir: Path) -> Path:
     archive_name = f"{backup_dir.name}.tar.gz"
     archive_path = output_dir / archive_name
     
-    with tarfile.open(archive_path, "w:gz") as tar:
+    with tarfile.open(archive_path, "x:gz") as tar:
         tar.add(backup_dir, arcname=backup_dir.name)
     
     return archive_path
@@ -367,7 +384,7 @@ def restore_backup(
             
         except Exception as e:
             logger.error(f"Restore failed: {e}")
-            restore_info['errors'].append(str(e))
+            restore_info['errors'].append("Backup operation failed")
             raise BackupError(f"Restore failed: {str(e)}")
     
     return restore_info
@@ -508,11 +525,14 @@ def list_backups(backup_base: Optional[Path] = None) -> List[Dict[str, Any]]:
     backups: List[Dict[str, Any]] = []
     try:
         base = Path(backup_base)
-        if not base.exists():
+        if base.is_symlink() or not base.is_dir():
             return backups
         
         # Find tar.gz archives
-        files = sorted(base.glob('*.tar.gz'), key=lambda p: p.stat().st_mtime, reverse=True)
+        files = sorted(
+            (p for p in base.glob("*.tar.gz") if not p.is_symlink() and p.is_file()),
+            key=lambda p: p.stat().st_mtime, reverse=True,
+        )
         for f in files:
             info: Dict[str, Any] = {
                 'filename': f.name,
@@ -545,41 +565,5 @@ def list_backups(backup_base: Optional[Path] = None) -> List[Dict[str, Any]]:
         
     except Exception as e:
         logger.error(f"Failed to list backups: {e}")
-    
-    return backups
-
-    backups = []
-    
-    if backup_base.exists():
-        for archive_path in backup_base.glob('backup_*.tar.gz'):
-            try:
-                # Extract metadata without full extraction
-                with tarfile.open(archive_path, "r:gz") as tar:
-                    # Look for metadata.json
-                    for member in tar.getmembers():
-                        if member.name.endswith('metadata.json'):
-                            f = tar.extractfile(member)
-                            if f:
-                                metadata = json.load(f)
-                                backups.append({
-                                    'filename': archive_path.name,
-                                    'path': str(archive_path),
-                                    'size_mb': round(archive_path.stat().st_size / (1024 * 1024), 2),
-                                    'created_at': metadata.get('created_at'),
-                                    'created_by': metadata.get('created_by'),
-                                    'statistics': metadata.get('statistics', {})
-                                })
-                                break
-            except Exception as e:
-                logger.error(f"Error reading backup {archive_path}: {e}")
-                backups.append({
-                    'filename': archive_path.name,
-                    'path': str(archive_path),
-                    'size_mb': round(archive_path.stat().st_size / (1024 * 1024), 2),
-                    'error': str(e)
-                })
-    
-    # Sort by creation date (newest first)
-    backups.sort(key=lambda x: x.get('created_at', ''), reverse=True)
     
     return backups

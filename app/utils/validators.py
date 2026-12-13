@@ -23,7 +23,7 @@ SQL_INJECTION_PATTERNS = [
     re.compile(r'(-{2}|\/\*|\*\/|;)', re.IGNORECASE),  # SQL comments and statement separator
 ]
 XSS_PATTERNS = [
-    re.compile(r'<script[^>]*>.*?</script>', re.IGNORECASE | re.DOTALL),
+    re.compile(r'<script\b', re.IGNORECASE),
     re.compile(r'javascript:', re.IGNORECASE),
     re.compile(r'on\w+\s*=', re.IGNORECASE),  # Event handlers
     re.compile(r'<iframe', re.IGNORECASE),

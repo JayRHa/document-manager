@@ -42,10 +42,10 @@ async def health_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
                 "doctypes": doctype_count
             }
         }
-    except Exception as e:
+    except Exception:
         health_status["database"] = {
             "status": "unhealthy",
-            "message": f"Database error: {str(e)}",
+            "message": "Database error",
             "details": {}
         }
     
@@ -63,10 +63,10 @@ async def health_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
                 "collection_name": stats.get("collection_name", "unknown")
             }
         }
-    except Exception as e:
+    except Exception:
         health_status["vector_db"] = {
             "status": "unhealthy",
-            "message": f"Vector DB error: {str(e)}",
+            "message": "Vector DB error",
             "details": {}
         }
     
@@ -90,13 +90,13 @@ async def health_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
                         "configured": True
                     }
                 }
-            except Exception as e:
+            except Exception:
                 health_status["ai_service"] = {
                     "status": "warning",
                     "message": f"{settings.ai_provider} configured but connection failed",
                     "details": {
                         "provider": settings.ai_provider,
-                        "error": str(e)
+                        "error": "Service check failed"
                     }
                 }
         else:
@@ -109,10 +109,10 @@ async def health_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
                     "warnings": validation["warnings"]
                 }
             }
-    except Exception as e:
+    except Exception:
         health_status["ai_service"] = {
             "status": "unhealthy",
-            "message": f"AI service error: {str(e)}",
+            "message": "AI service error",
             "details": {}
         }
     
@@ -142,10 +142,10 @@ async def health_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
                     "poppler": poppler_exists
                 }
             }
-    except Exception as e:
+    except Exception:
         health_status["ocr_service"] = {
             "status": "unhealthy",
-            "message": f"OCR service error: {str(e)}",
+            "message": "OCR service error",
             "details": {}
         }
     
@@ -176,10 +176,10 @@ async def health_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
             "message": "All folders accessible" if all_exist else "Some folders missing or not writable",
             "details": folder_status
         }
-    except Exception as e:
+    except Exception:
         health_status["file_system"] = {
             "status": "unhealthy",
-            "message": f"File system error: {str(e)}",
+            "message": "File system error",
             "details": {}
         }
     
@@ -215,10 +215,10 @@ async def health_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
                     "missing": missing_settings
                 }
             }
-    except Exception as e:
+    except Exception:
         health_status["configuration"] = {
             "status": "unhealthy",
-            "message": f"Configuration error: {str(e)}",
+            "message": "Configuration error",
             "details": {}
         }
     
@@ -293,8 +293,8 @@ async def system_metrics(
                     "free_gb": round(usage.free / (1024**3), 2),
                     "percent_used": round((usage.used / usage.total) * 100, 1)
                 }
-            except Exception as e:
-                disk_usage[name] = {"error": str(e)}
+            except Exception:
+                disk_usage[name] = {"error": "Service check failed"}
         
         # Database metrics
         try:
@@ -315,8 +315,8 @@ async def system_metrics(
                 "recent_documents_24h": recent_docs,
                 "recent_logins_24h": recent_logins
             }
-        except Exception as e:
-            db_metrics = {"error": str(e)}
+        except Exception:
+            db_metrics = {"error": "Service check failed"}
         
         # Process metrics
         process = psutil.Process()
@@ -350,9 +350,9 @@ async def system_metrics(
             }
         }
         
-    except Exception as e:
+    except Exception:
         return {
-            "error": str(e),
+            "error": "Service check failed",
             "timestamp": datetime.utcnow().isoformat()
         }
 
@@ -367,8 +367,8 @@ async def readiness_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
     try:
         db.execute(text("SELECT 1"))
         checks["database"] = {"ready": True}
-    except Exception as e:
-        checks["database"] = {"ready": False, "error": str(e)}
+    except Exception:
+        checks["database"] = {"ready": False, "error": "Service check failed"}
         ready = False
     
     # Required directories
@@ -383,8 +383,8 @@ async def readiness_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
             checks[f"directory_{name}"] = {"ready": accessible, "path": path}
             if not accessible:
                 ready = False
-    except Exception as e:
-        checks["directories"] = {"ready": False, "error": str(e)}
+    except Exception:
+        checks["directories"] = {"ready": False, "error": "Service check failed"}
         ready = False
     
     # Critical configuration
@@ -394,8 +394,8 @@ async def readiness_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
         checks["configuration"] = {"ready": has_config}
         if not has_config:
             ready = False
-    except Exception as e:
-        checks["configuration"] = {"ready": False, "error": str(e)}
+    except Exception:
+        checks["configuration"] = {"ready": False, "error": "Service check failed"}
         ready = False
     
     return {
@@ -426,16 +426,16 @@ async def startup_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
         # Check if tables exist by querying a simple table
         user_count = db.query(User).count()
         checks["database_initialized"] = {"complete": True, "user_count": user_count}
-    except Exception as e:
-        checks["database_initialized"] = {"complete": False, "error": str(e)}
+    except Exception:
+        checks["database_initialized"] = {"complete": False, "error": "Service check failed"}
         startup_complete = False
     
     # Settings loaded
     try:
         settings = get_settings(db)
         checks["settings_loaded"] = {"complete": bool(settings)}
-    except Exception as e:
-        checks["settings_loaded"] = {"complete": False, "error": str(e)}
+    except Exception:
+        checks["settings_loaded"] = {"complete": False, "error": "Service check failed"}
         startup_complete = False
     
     # File system ready
@@ -450,8 +450,8 @@ async def startup_check(db: Session = Depends(get_db)) -> Dict[str, Any]:
         }
         if not (staging_ready and storage_ready):
             startup_complete = False
-    except Exception as e:
-        checks["filesystem_ready"] = {"complete": False, "error": str(e)}
+    except Exception:
+        checks["filesystem_ready"] = {"complete": False, "error": "Service check failed"}
         startup_complete = False
     
     return {
@@ -486,10 +486,10 @@ async def security_status(
             "active_users": active_users,
             "admin_users": admin_users
         }
-    except Exception as e:
+    except Exception:
         security_status["authentication"] = {
             "status": "error",
-            "error": str(e)
+            "error": "Service check failed"
         }
     
     # Recent security events
@@ -510,9 +510,9 @@ async def security_status(
             "successful_logins_24h": successful_logins,
             "risk_level": "high" if failed_logins > 10 else "medium" if failed_logins > 5 else "low"
         }
-    except Exception as e:
+    except Exception:
         security_status["recent_activity"] = {
-            "error": str(e)
+            "error": "Service check failed"
         }
     
     # File permissions check
@@ -536,9 +536,9 @@ async def security_status(
                 permissions_status[name] = {"error": "path_not_found"}
         
         security_status["file_permissions"] = permissions_status
-    except Exception as e:
+    except Exception:
         security_status["file_permissions"] = {
-            "error": str(e)
+            "error": "Service check failed"
         }
     
     return {
