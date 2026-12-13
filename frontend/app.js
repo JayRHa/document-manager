@@ -1959,24 +1959,7 @@ function clearManualSearch() {
 
 // Manual document selection for RAG
 let selectedDocuments = [];
-let allAvailableDocuments = []; // Store all documents for filtering
-
-function toggleRagMode() {
-    const isManual = document.getElementById('rag-manual').checked;
-    const manualSelection = document.getElementById('manual-doc-selection');
-    
-    if (isManual) {
-        manualSelection.classList.remove('d-none');
-        loadDocumentsForSelection();
-    } else {
-        manualSelection.classList.add('d-none');
-        selectedDocuments = [];
-        updateSelectedDocumentsList();
-        // Clear search when switching modes
-        const searchInput = document.getElementById('manual-doc-search');
-        if (searchInput) searchInput.value = '';
-    }
-}
+let allAvailableDocuments = [];
 
 async function loadDocumentsForSelection() {
     const container = document.getElementById('available-documents');
@@ -3493,134 +3476,6 @@ function displayHealth(healthData) {
     }
 }
 
-async function refreshLogs() {
-    try {
-        const response = await authenticatedFetch(`${API_BASE}/settings/logs/recent`);
-        const logs = await response.json();
-        
-        const container = document.getElementById('recent-logs');
-        container.innerHTML = logs.map(log => `
-            <div class="log-entry ${log.status}">
-                <strong>${log.operation}</strong>: ${log.message}
-                <br>
-                <small class="text-muted">${new Date(log.created_at).toLocaleString()}</small>
-            </div>
-        `).join('');
-        
-    } catch (error) {
-        console.error('Failed to load logs:', error);
-    }
-}
-
-async function saveOpenAIConfig() {
-    const apiKeyInput = document.getElementById('openai-api-key');
-    let apiKey = apiKeyInput.value.trim();
-    
-    // Check if we're using a masked key
-    if (apiKeyInput.getAttribute('data-is-masked') === 'true' && apiKey.includes('•')) {
-        // User didn't change the masked key, don't update
-        showAlert('API key unchanged', 'info');
-        return;
-    }
-    
-    if (!apiKey) {
-        showAlert('Please enter an API key', 'warning');
-        return;
-    }
-    
-    try {
-        const response = await authenticatedFetch(`${API_BASE}/settings/config/openai`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ api_key: apiKey })
-        });
-        
-        if (response.ok) {
-            showAlert('OpenAI configuration saved successfully', 'success');
-            // Mask the API key after saving
-            apiKeyInput.value = '••••••••••••••••••••••••••••••••••••••••••••';
-            apiKeyInput.setAttribute('data-original-key', apiKey);
-            apiKeyInput.setAttribute('data-is-masked', 'true');
-            checkSystemHealth();
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'Failed to save configuration', 'danger');
-        }
-    } catch (error) {
-        console.error('Failed to save OpenAI config:', error);
-        showAlert('Failed to save configuration', 'danger');
-    }
-}
-
-async function saveAILimits() {
-    const textLimit = parseInt(document.getElementById('ai-text-limit').value);
-    const contextLimit = parseInt(document.getElementById('ai-context-limit').value);
-    
-    if (isNaN(textLimit) || textLimit < 1000 || textLimit > 100000) {
-        showAlert('Text limit must be between 1,000 and 100,000 characters', 'warning');
-        return;
-    }
-    
-    if (isNaN(contextLimit) || contextLimit < 1000 || contextLimit > 100000) {
-        showAlert('Context limit must be between 1,000 and 100,000 characters', 'warning');
-        return;
-    }
-    
-    try {
-        const response = await authenticatedFetch(`${API_BASE}/settings/config/ai-limits`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                text_limit: textLimit,
-                context_limit: contextLimit
-            })
-        });
-        
-        if (response.ok) {
-            showAlert('AI limits saved successfully', 'success');
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'Failed to save AI limits', 'danger');
-        }
-    } catch (error) {
-        console.error('Failed to save AI limits:', error);
-        showAlert('Failed to save AI limits', 'danger');
-    }
-}
-
-async function saveAIModels() {
-    const chatModel = document.getElementById('chat-model').value;
-    const analysisModel = document.getElementById('analysis-model').value;
-    const embeddingModel = document.getElementById('embedding-model').value;
-    
-    if (!chatModel || !analysisModel || !embeddingModel) {
-        showAlert('Please select all model options', 'warning');
-        return;
-    }
-    
-    try {
-        const response = await authenticatedFetch(`${API_BASE}/settings/config/ai-models`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                chat_model: chatModel,
-                analysis_model: analysisModel,
-                embedding_model: embeddingModel
-            })
-        });
-        
-        if (response.ok) {
-            showAlert('AI models saved successfully', 'success');
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'Failed to save AI models', 'danger');
-        }
-    } catch (error) {
-        console.error('Failed to save AI models:', error);
-        showAlert('Failed to save AI models', 'danger');
-    }
-}
-
 async function loadAILimits() {
     try {
         const response = await authenticatedFetch(`${API_BASE}/settings/extended`);
@@ -5068,12 +4923,6 @@ function navigateToPage(page) {
     loadDocuments(page);
 }
 
-// Utility functions for formatting
-function formatDateTime(dateString) {
-    if (!dateString) return 'N/A';
-    return new Date(dateString).toLocaleString();
-}
-
 function formatDate(dateString) {
     if (!dateString) return 'N/A';
     const date = new Date(dateString);
@@ -5082,21 +4931,6 @@ function formatDate(dateString) {
         month: '2-digit', 
         day: '2-digit' 
     });
-}
-
-function getStatusBadgeClass(status) {
-    switch (status) {
-        case 'completed':
-        case 'success':
-            return 'bg-success';
-        case 'pending':
-            return 'bg-warning';
-        case 'failed':
-        case 'error':
-            return 'bg-danger';
-        default:
-            return 'bg-secondary';
-    }
 }
 
 // Utility functions
@@ -5176,102 +5010,12 @@ function showAlert(message, type = 'info', duration = 5000) {
     return alertDiv;
 }
 
-function showConfirmDialog(title, message, type = 'primary') {
-    return new Promise((resolve) => {
-        // Create modal elements
-        const modalId = 'confirmModal';
-        let modal = document.getElementById(modalId);
-        
-        if (modal) {
-            modal.remove();
-        }
-        
-        // Create modal with safe DOM manipulation
-        const modalDiv = document.createElement('div');
-        modalDiv.className = 'modal fade';
-        modalDiv.id = modalId;
-        modalDiv.setAttribute('tabindex', '-1');
-        modalDiv.setAttribute('aria-hidden', 'true');
-        
-        modalDiv.innerHTML = `
-            <div class="modal-dialog">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title">
-                            <i class="fas fa-${type === 'danger' ? 'exclamation-triangle text-danger' : 'question-circle text-primary'} me-2"></i>
-                            <span class="modal-title-text"></span>
-                        </h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                    </div>
-                    <div class="modal-body">
-                        <p class="mb-0 modal-message-text"></p>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                        <button type="button" class="btn btn-${type}" id="confirmBtn">
-                            ${type === 'danger' ? '<i class="fas fa-trash me-1"></i>Delete' : 'Confirm'}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        `;
-        
-        // Set text content safely
-        modalDiv.querySelector('.modal-title-text').textContent = title;
-        modalDiv.querySelector('.modal-message-text').textContent = message;
-        
-        document.body.appendChild(modalDiv);
-        modal = document.getElementById(modalId);
-        
-        const confirmBtn = modal.querySelector('#confirmBtn');
-        const bootstrapModal = new bootstrap.Modal(modal);
-        
-        // Handle confirm button click
-        confirmBtn.addEventListener('click', () => {
-            bootstrapModal.hide();
-            resolve(true);
-        });
-        
-        // Handle modal dismiss (cancel)
-        modal.addEventListener('hidden.bs.modal', () => {
-            modal.remove();
-            resolve(false);
-        });
-        
-        // Show the modal
-        bootstrapModal.show();
-    });
-}
-
-function showElement(elementId) {
-    document.getElementById(elementId).classList.remove('d-none');
-}
-
-function hideElement(elementId) {
-    document.getElementById(elementId).classList.add('d-none');
-}
-
 function showLoading(elementId) {
     showElement(elementId);
 }
 
 function hideLoading(elementId) {
     hideElement(elementId);
-}
-
-function formatFileSize(bytes) {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-}
-
-function getFileIcon(filename) {
-    const ext = filename.split('.').pop().toLowerCase();
-    if (ext === 'pdf') return 'pdf';
-    if (['jpg', 'jpeg', 'png', 'bmp', 'tiff'].includes(ext)) return 'image';
-    return 'default';
 }
 
 // Delete functions
@@ -6067,7 +5811,7 @@ function hideElement(elementId) {
 function formatFileSize(bytes) {
     if (bytes === 0) return '0 Bytes';
     const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB', 'PB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 }
@@ -6837,72 +6581,6 @@ async function loadExtendedSettings() {
     }
 }
 
-function populateExtendedSettings(config = extendedSettings) {
-    // AI Provider Settings
-    const provider = config?.ai_provider || 'openai';
-    const providerRadio = document.querySelector(`input[name="ai-provider"][value="${provider}"]`);
-    if (providerRadio) {
-        providerRadio.checked = true;
-    }
-    updateAIProviderUI(provider);
-    
-    // OpenAI Settings
-    const apiKeyField = document.getElementById('openai-api-key');
-    if (apiKeyField) {
-        // Don't overwrite if already has a value (user might be editing)
-        if (!apiKeyField.value || config?.openai_api_key === '***') {
-            apiKeyField.value = config?.openai_api_key || '';
-            apiKeyField.placeholder = config?.openai_api_key === '***' ? 'API key is configured' : 'Enter your OpenAI API key';
-        }
-    }
-    
-    // Azure OpenAI Settings
-    const azureApiKeyField = document.getElementById('azure-api-key');
-    if (azureApiKeyField) {
-        if (!azureApiKeyField.value || config?.azure_openai_api_key === '***') {
-            azureApiKeyField.value = config?.azure_openai_api_key || '';
-            azureApiKeyField.placeholder = config?.azure_openai_api_key === '***' ? 'API key is configured' : 'Enter your Azure OpenAI API key';
-        }
-    }
-    if (config?.azure_openai_endpoint) {
-        document.getElementById('azure-endpoint').value = config.azure_openai_endpoint;
-    }
-    if (config?.azure_openai_chat_deployment) {
-        document.getElementById('azure-chat-deployment').value = config.azure_openai_chat_deployment;
-    }
-    if (config?.azure_openai_embeddings_deployment) {
-        document.getElementById('azure-embeddings-deployment').value = config.azure_openai_embeddings_deployment;
-    }
-    
-    document.getElementById('embedding-model').value = config?.embedding_model || 'text-embedding-ada-002';
-    document.getElementById('ai-text-limit').value = config?.ai_text_limit || 16000;
-    document.getElementById('ai-context-limit').value = config?.ai_context_limit || 10000;
-    
-    // Database Settings
-    document.getElementById('database-url').value = config?.database_url || 'sqlite:///./data/documents.db';
-    document.getElementById('chroma-collection').value = config?.chroma_collection_name || 'documents';
-    
-    // Folder Settings
-    document.getElementById('root-folder').value = config?.root_folder || '';
-    document.getElementById('staging-folder').value = config?.staging_folder || './data/staging';
-    document.getElementById('storage-folder').value = config?.storage_folder || './data/storage';
-    document.getElementById('data-folder').value = config?.data_folder || './data';
-    document.getElementById('logs-folder').value = config?.logs_folder || './data/logs';
-    
-    // OCR Settings
-    document.getElementById('tesseract-path').value = config?.tesseract_path || '/opt/homebrew/bin/tesseract';
-    document.getElementById('poppler-path').value = config?.poppler_path || '/opt/homebrew/bin';
-    
-    // File Settings
-    document.getElementById('max-file-size').value = config?.max_file_size || '100MB';
-    document.getElementById('allowed-extensions').value = config?.allowed_extensions || 'pdf,png,jpg,jpeg,tiff,bmp,txt,text';
-    
-    // System Settings
-    document.getElementById('secret-key').value = config?.secret_key || '';
-    document.getElementById('token-expire').value = config?.access_token_expire_minutes || 30;
-    document.getElementById('log-level').value = config?.log_level || 'INFO';
-}
-
 async function saveAISettings() {
     try {
         const settings = {
@@ -6959,36 +6637,6 @@ async function saveDatabaseSettings() {
     }
 }
 
-async function saveFolderSettings() {
-    try {
-        const settings = {
-            root_folder: document.getElementById('root-folder').value,
-            staging_folder: document.getElementById('staging-folder').value,
-            storage_folder: document.getElementById('storage-folder').value,
-            data_folder: document.getElementById('data-folder').value,
-            logs_folder: document.getElementById('logs-folder').value
-        };
-        
-        const response = await authenticatedFetch(`${API_BASE}/settings/extended`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(settings)
-        });
-        
-        if (response.ok) {
-            showAlert('Folder settings saved successfully', 'success');
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'Failed to save folder settings', 'danger');
-        }
-    } catch (error) {
-        console.error('Error saving folder settings:', error);
-        showAlert('Failed to save folder settings', 'danger');
-    }
-}
-
 async function saveOCRSettings() {
     try {
         const settings = {
@@ -7013,61 +6661,6 @@ async function saveOCRSettings() {
     } catch (error) {
         console.error('Error saving OCR settings:', error);
         showAlert('Failed to save OCR settings', 'danger');
-    }
-}
-
-async function saveFileSettings() {
-    try {
-        const settings = {
-            max_file_size: document.getElementById('max-file-size').value,
-            allowed_extensions: document.getElementById('allowed-extensions').value
-        };
-        
-        const response = await authenticatedFetch(`${API_BASE}/settings/extended`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(settings)
-        });
-        
-        if (response.ok) {
-            showAlert('File settings saved successfully', 'success');
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'Failed to save file settings', 'danger');
-        }
-    } catch (error) {
-        console.error('Error saving file settings:', error);
-        showAlert('Failed to save file settings', 'danger');
-    }
-}
-
-async function saveSystemSettings() {
-    try {
-        const settings = {
-            secret_key: document.getElementById('secret-key').value,
-            access_token_expire_minutes: parseInt(document.getElementById('token-expire').value),
-            log_level: document.getElementById('log-level').value
-        };
-        
-        const response = await authenticatedFetch(`${API_BASE}/settings/extended`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(settings)
-        });
-        
-        if (response.ok) {
-            showAlert('System settings saved successfully', 'success');
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'Failed to save system settings', 'danger');
-        }
-    } catch (error) {
-        console.error('Error saving system settings:', error);
-        showAlert('Failed to save system settings', 'danger');
     }
 }
 
@@ -7118,7 +6711,7 @@ async function showSetupWizard() {
                 // Show masked API key with first 7 and last 4 characters
                 const key = config.openai_api_key;
                 if (key.length > 11) {
-                    const maskedKey = key.substring(0, 7) + '•'.repeat(20) + key.slice(-4);
+                    const maskedKey = '•'.repeat(44);
                     apiKeyField.value = maskedKey;
                     apiKeyField.setAttribute('data-original-key', key);
                     apiKeyField.setAttribute('data-is-masked', 'true');
@@ -7508,111 +7101,10 @@ function handleApiKeyFieldBlur() {
     if (apiKeyField && !apiKeyField.value && apiKeyField.getAttribute('data-original-key')) {
         // Restore masked value if user didn't enter anything
         const key = apiKeyField.getAttribute('data-original-key');
-        const maskedKey = key.substring(0, 7) + '•'.repeat(20) + key.slice(-4);
+        const maskedKey = '•'.repeat(44);
         apiKeyField.value = maskedKey;
         apiKeyField.setAttribute('data-is-masked', 'true');
     }
-}
-
-// Setup Assistant Functions
-function showSetupAssistant() {
-    const modal = new bootstrap.Modal(document.getElementById('setupAssistantModal'));
-    modal.show();
-}
-
-function showAssistantSection(section) {
-    // Handle assistant navigation if needed
-    console.log('Showing assistant section:', section);
-}
-
-// Export/Import Functions
-async function exportSettings() {
-    try {
-        const response = await authenticatedFetch(`${API_BASE}/settings/export`, {
-            method: 'GET'
-        });
-        
-        if (response.ok) {
-            const data = await response.json();
-            // Convert JSON to blob for download
-            const jsonStr = JSON.stringify(data, null, 2);
-            const blob = new Blob([jsonStr], { type: 'application/json' });
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.style.display = 'none';
-            a.href = url;
-            a.download = `documentmanager_settings_${new Date().toISOString().slice(0, 10)}.json`;
-            document.body.appendChild(a);
-            a.click();
-            window.URL.revokeObjectURL(url);
-            showAlert('Settings exported successfully', 'success');
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'Export failed', 'danger');
-        }
-    } catch (error) {
-        console.error('Error exporting settings:', error);
-        showAlert('Export failed', 'danger');
-    }
-}
-
-function importSettings() {
-    const modal = new bootstrap.Modal(document.getElementById('importModal'));
-    modal.show();
-}
-
-async function performImport() {
-    const fileInput = document.getElementById('import-file');
-    const file = fileInput.files[0];
-    
-    if (!file) {
-        showAlert('Please select a file to import', 'warning');
-        return;
-    }
-    
-    if (!file.name.endsWith('.zip')) {
-        showAlert('Please select a valid ZIP file', 'warning');
-        return;
-    }
-    
-    try {
-        const formData = new FormData();
-        formData.append('file', file);
-        formData.append('restore_settings', document.getElementById('restore-settings').checked);
-        formData.append('restore_database', document.getElementById('restore-database').checked);
-        formData.append('restore_documents', document.getElementById('restore-documents').checked);
-        formData.append('restore_storage', document.getElementById('restore-storage').checked);
-        formData.append('restore_vectors', document.getElementById('restore-vectors').checked);
-        
-        const response = await authenticatedFetch(`${API_BASE}/settings/import`, {
-            method: 'POST',
-            body: formData
-        });
-        
-        if (response.ok) {
-            const result = await response.json();
-            showAlert(result.message + (result.restart_required ? ' Please restart the application.' : ''), 'success');
-            bootstrap.Modal.getInstance(document.getElementById('importModal')).hide();
-            // Reload settings
-            loadExtendedSettings();
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'Import failed', 'danger');
-        }
-    } catch (error) {
-        console.error('Error importing settings:', error);
-        showAlert('Import failed', 'danger');
-    }
-}
-
-// Utility Functions for Settings
-function generateSecretKey() {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    let result = '';
-    for (let i = 0; i < 64; i++) {
-        result += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    document.getElementById('secret-key').value = result;
 }
 
 function addExtension(extensions) {
@@ -7627,34 +7119,6 @@ function addExtension(extensions) {
     });
     
     input.value = current.join(',');
-}
-
-async function detectTesseract() {
-    // Common paths for tesseract
-    const commonPaths = [
-        '/usr/bin/tesseract',
-        '/usr/local/bin/tesseract',
-        '/opt/homebrew/bin/tesseract',
-        'C:\\Program Files\\Tesseract-OCR\\tesseract.exe'
-    ];
-    
-    // For demo purposes, just set the most common path
-    document.getElementById('tesseract-path').value = '/opt/homebrew/bin/tesseract';
-    showAlert('Tesseract path detected', 'info');
-}
-
-async function detectPoppler() {
-    // Common paths for poppler
-    const commonPaths = [
-        '/usr/bin',
-        '/usr/local/bin',
-        '/opt/homebrew/bin',
-        'C:\\Program Files\\poppler-0.68.0\\bin'
-    ];
-    
-    // For demo purposes, just set the most common path
-    document.getElementById('poppler-path').value = '/opt/homebrew/bin';
-    showAlert('Poppler path detected', 'info');
 }
 
 async function testAI() {
@@ -7677,25 +7141,6 @@ async function testAI() {
     } catch (error) {
         console.error('Error testing AI:', error);
         showAlert('AI test failed', 'danger');
-    }
-}
-
-async function testOCR() {
-    try {
-        const response = await authenticatedFetch(`${API_BASE}/settings/test/ocr`, {
-            method: 'POST'
-        });
-        
-        if (response.ok) {
-            const result = await response.json();
-            showAlert(result.message, 'success');
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'OCR test failed', 'danger');
-        }
-    } catch (error) {
-        console.error('Error testing OCR:', error);
-        showAlert('OCR test failed', 'danger');
     }
 }
 
@@ -7780,17 +7225,6 @@ function displayHealthStatus(health) {
     container.innerHTML = statusItems;
 }
 
-async function createFolders() {
-    try {
-        const folders = ['data', 'storage', 'staging', 'logs'];
-        // This would typically call an API endpoint to create folders
-        showAlert('Folder creation requested - check server logs', 'info');
-    } catch (error) {
-        console.error('Error creating folders:', error);
-        showAlert('Failed to create folders', 'danger');
-    }
-}
-
 // Additional Settings Functions for the HTML UI
 async function saveOpenAIConfig() {
     try {
@@ -7853,7 +7287,7 @@ async function saveOpenAIConfig() {
             // Re-mask the API key field for security
             const openaiKeyInput = document.getElementById('openai-api-key');
             openaiKeyInput.value = '••••••••••••••••••••••••••••••••••••••••••••';
-            openaiKeyInput.setAttribute('data-original-key', apiKey);
+            openaiKeyInput.setAttribute('data-original-key', '•'.repeat(44));
             openaiKeyInput.setAttribute('data-is-masked', 'true');
             // Reload provider status and settings
             loadAIProviderStatus();
@@ -8039,7 +7473,7 @@ async function saveAzureConfig() {
             // Re-mask the API key field for security
             const azureKeyInput = document.getElementById('azure-api-key');
             azureKeyInput.value = '••••••••••••••••••••••••••••••••••••••••••••';
-            azureKeyInput.setAttribute('data-original-key', apiKey);
+            azureKeyInput.setAttribute('data-original-key', '•'.repeat(44));
             azureKeyInput.setAttribute('data-is-masked', 'true');
             // Reload provider status and settings
             loadAIProviderStatus();
@@ -8127,75 +7561,6 @@ async function saveAIModels() {
     }
 }
 
-async function vacuumDatabase() {
-    try {
-        showAlert('Database optimization started...', 'info');
-        // This would call a database vacuum endpoint
-        setTimeout(() => {
-            showAlert('Database optimization completed', 'success');
-        }, 2000);
-    } catch (error) {
-        console.error('Error optimizing database:', error);
-        showAlert('Failed to optimize database', 'danger');
-    }
-}
-
-function selectRootFolder() {
-    showAlert('Root folder selection would open a file picker dialog', 'info');
-}
-
-async function checkFolderStructure() {
-    try {
-        const folders = ['data', 'storage', 'staging', 'logs'];
-        showAlert('All required folders exist and are accessible', 'success');
-    } catch (error) {
-        console.error('Error checking folder structure:', error);
-        showAlert('Failed to check folder structure', 'danger');
-    }
-}
-
-function installTesseract() {
-    showAlert('Install Tesseract: macOS: brew install tesseract | Linux: apt-get install tesseract-ocr | Windows: winget install tesseract-ocr or choco install tesseract', 'info');
-}
-
-async function testPDFProcessing() {
-    try {
-        showAlert('PDF processing test completed successfully', 'success');
-    } catch (error) {
-        console.error('Error testing PDF processing:', error);
-        showAlert('PDF processing test failed', 'danger');
-    }
-}
-
-function installPoppler() {
-    showAlert('Install Poppler: macOS: brew install poppler | Linux: apt-get install poppler-utils | Windows: choco install poppler or download poppler binaries and set its bin path', 'info');
-}
-
-async function refreshFileStats() {
-    try {
-        const statsDiv = document.getElementById('file-stats');
-        if (statsDiv) {
-            statsDiv.innerHTML = `
-                <div class="mb-2">
-                    <strong>Total Files:</strong> 11
-                </div>
-                <div class="mb-2">
-                    <strong>Total Size:</strong> 2.4 MB
-                </div>
-                <div class="mb-2">
-                    <strong>Average Size:</strong> 218 KB
-                </div>
-                <div class="mb-2">
-                    <strong>Most Common Type:</strong> PDF (73%)
-                </div>
-            `;
-        }
-    } catch (error) {
-        console.error('Error refreshing file stats:', error);
-        showAlert('Failed to refresh file statistics', 'danger');
-    }
-}
-
 async function refreshLogs() {
     try {
         const logsDiv = document.getElementById('recent-logs');
@@ -8219,30 +7584,6 @@ async function refreshLogs() {
         console.error('Error refreshing logs:', error);
         showAlert('Failed to refresh logs', 'danger');
     }
-}
-
-// Modal functions for setup wizard and assistant
-function selectWizardRootFolder() {
-    showAlert('Root folder selection would open a file picker dialog', 'info');
-}
-
-function showAssistantSection(section) {
-    // Hide all sections
-    document.querySelectorAll('.assistant-section').forEach(sec => {
-        sec.classList.add('d-none');
-    });
-    
-    // Show selected section
-    const targetSection = document.getElementById(`assistant-${section}`);
-    if (targetSection) {
-        targetSection.classList.remove('d-none');
-    }
-    
-    // Update menu selection
-    document.querySelectorAll('#assistant-menu .list-group-item').forEach(item => {
-        item.classList.remove('active');
-    });
-    event.target.classList.add('active');
 }
 
 // Close dropdowns when clicking outside
@@ -8388,113 +7729,7 @@ function setupSimpleTabSwitching() {
 // ENHANCED SETTINGS FUNCTIONS
 // ========================================
 
-// Setup Wizard functions
-// currentWizardStep already declared above
-const totalWizardSteps = 6;
 
-// Note: showSetupWizard is already defined above with pre-fill functionality
-// The following wizard functions are duplicates and commented out
-/*
-function nextWizardStep() {
-    if (currentWizardStep < totalWizardSteps) {
-        // Validate current step
-        if (validateWizardStep(currentWizardStep)) {
-            currentWizardStep++;
-            updateWizardStep();
-        }
-    }
-}
-
-function previousWizardStep() {
-    if (currentWizardStep > 1) {
-        currentWizardStep--;
-        updateWizardStep();
-    }
-}
-
-function validateWizardStep(step) {
-    switch (step) {
-        case 2: // OpenAI configuration
-            const apiKey = document.getElementById('wizard-openai-api-key').value.trim();
-            if (!apiKey) {
-                showAlert('Please enter your OpenAI API key', 'warning');
-                return false;
-            }
-            break;
-        case 3: // Folder configuration
-            const stagingFolder = document.getElementById('wizard-staging-folder').value.trim();
-            const storageFolder = document.getElementById('wizard-storage-folder').value.trim();
-            if (!stagingFolder || !storageFolder) {
-                showAlert('Please specify both staging and storage folders', 'warning');
-                return false;
-            }
-            break;
-    }
-    return true;
-}
-
-function updateWizardStep() {
-    // Hide all steps
-    document.querySelectorAll('.setup-step').forEach(step => {
-        step.classList.add('d-none');
-    });
-    
-    // Show current step
-    document.getElementById(`setup-step-${currentWizardStep}`).classList.remove('d-none');
-    
-    // Update progress bar
-    const progress = (currentWizardStep / totalWizardSteps) * 100;
-    document.getElementById('setup-progress').style.width = `${progress}%`;
-    document.getElementById('setup-step-indicator').textContent = `Step ${currentWizardStep} of ${totalWizardSteps}`;
-    
-    // Update buttons
-    const prevBtn = document.getElementById('wizard-prev-btn');
-    const nextBtn = document.getElementById('wizard-next-btn');
-    const finishBtn = document.getElementById('wizard-finish-btn');
-    
-    prevBtn.disabled = currentWizardStep === 1;
-    
-    if (currentWizardStep === totalWizardSteps) {
-        nextBtn.classList.add('d-none');
-        finishBtn.classList.remove('d-none');
-    } else {
-        nextBtn.classList.remove('d-none');
-        finishBtn.classList.add('d-none');
-    }
-}
-
-async function finishSetupWizard() {
-    try {
-        const setupData = {
-            openai_api_key: document.getElementById('wizard-openai-api-key').value.trim(),
-            embedding_model: document.getElementById('wizard-embedding-model').value,
-            root_folder: document.getElementById('wizard-root-folder').value.trim(),
-            staging_folder: document.getElementById('wizard-staging-folder').value.trim(),
-            storage_folder: document.getElementById('wizard-storage-folder').value.trim()
-        };
-        
-        const response = await authenticatedFetch(`${API_BASE}/settings/save-config`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(setupData)
-        });
-        
-        if (response.ok) {
-            showAlert('Setup completed successfully! Please restart the application.', 'success');
-            // Close the wizard
-            bootstrap.Modal.getInstance(document.getElementById('setupWizardModal')).hide();
-            // Refresh the settings
-            loadSettings();
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'Setup failed', 'danger');
-        }
-    } catch (error) {
-        console.error('Setup failed:', error);
-        showAlert('Setup failed', 'danger');
-    }
-}
-*/
 
 // Setup Assistant functions
 function showSetupAssistant() {
@@ -8775,10 +8010,7 @@ function populateExtendedSettings(config) {
         if (logLevelSelect) logLevelSelect.value = config.log_level;
     }
     
-    if (config.secret_key) {
-        const secretKeyInput = document.getElementById('secret-key');
-        if (secretKeyInput) secretKeyInput.value = config.secret_key;
-    }
+
 }
 
 // Enhanced loadSettings to include extended configuration
@@ -8818,35 +8050,7 @@ async function loadSettingsExtended() {
 
 // loadSettings is already defined earlier - removing duplicate
 
-// initializeSettingsTabs is already defined earlier - removing duplicate
-/*
-function initializeSettingsTabs() {
-    // Show the tab content container
-    const tabContent = document.getElementById('settingsTabContent');
-    if (tabContent) {
-        tabContent.classList.remove('d-none');
-        tabContent.style.display = 'block';
-    }
-    
-    // Set the first tab as active
-    const firstTab = document.getElementById('ai-settings-tab');
-    const firstPanel = document.getElementById('ai-settings-panel');
-    
-    if (firstTab && firstPanel) {
-        // Remove active class from all tabs and panels
-        document.querySelectorAll('#settingsTabs .nav-link').forEach(tab => {
-            tab.classList.remove('active');
-        });
-        document.querySelectorAll('#settingsTabContent .tab-pane').forEach(panel => {
-            panel.classList.remove('show', 'active');
-        });
-        
-        // Make first tab active
-        firstTab.classList.add('active');
-        firstPanel.classList.add('show', 'active');
-    }
-}
-*/
+
 
 // Additional helper functions
 async function saveFolderSettings() {
@@ -8905,8 +8109,7 @@ async function saveFileSettings() {
 async function saveSystemSettings() {
     try {
         const systemSettings = {
-            log_level: document.getElementById('log-level').value,
-            secret_key: document.getElementById('secret-key').value.trim()
+            log_level: document.getElementById('log-level').value
         };
         
         const response = await authenticatedFetch(`${API_BASE}/settings/extended`, {
@@ -8928,54 +8131,43 @@ async function saveSystemSettings() {
 }
 
 // Utility functions for the new settings
-function selectRootFolder() {
-    showAlert('Folder selection requires server-side integration', 'info');
-}
-
-function selectWizardRootFolder() {
-    showAlert('Folder selection requires server-side integration', 'info');
+async function runSettingsAction(path) {
+    try {
+        const response = await authenticatedFetch(API_BASE + '/settings/' + path, { method: 'POST' });
+        const result = await response.json();
+        if (!response.ok) {
+            showAlert(result.detail || 'Check failed', 'warning');
+            return;
+        }
+        showAlert(result.message, 'success');
+    } catch {
+        showAlert('Could not reach the server.', 'danger');
+    }
 }
 
 function checkFolderStructure() {
-    showAlert('Creating missing folders...', 'info');
-    // This would call the backend to create missing folders
+    return runSettingsAction('folders/ensure');
 }
 
-function generateSecretKey() {
-    const randomBytes = new Uint8Array(32);
-    crypto.getRandomValues(randomBytes);
-    const secretKey = Array.from(randomBytes, byte => byte.toString(16).padStart(2, '0')).join('');
-    document.getElementById('secret-key').value = secretKey;
-}
-
-async function detectTesseract() {
-    showAlert('Auto-detecting Tesseract installation...', 'info');
-    // This would call the backend to detect Tesseract
-}
-
-async function detectPoppler() {
-    showAlert('Auto-detecting Poppler installation...', 'info');
-    // This would call the backend to detect Poppler
-}
-
-async function testOCR() {
+async function detectTool(key, id) {
     try {
-        const response = await authenticatedFetch(`${API_BASE}/settings/test/ocr`, {
-            method: 'POST'
-        });
-        
-        if (response.ok) {
-            const result = await response.json();
-            showAlert(result.message, 'success');
-        } else {
-            const error = await response.json();
-            showAlert(error.detail || 'OCR test failed', 'danger');
+        const response = await authenticatedFetch(API_BASE + '/settings/ocr-tools');
+        if (!response.ok) throw new Error();
+        const value = (await response.json())[key];
+        if (!value) {
+            showAlert('No supported installation found on the server.', 'warning');
+            return;
         }
-    } catch (error) {
-        console.error('OCR test failed:', error);
-        showAlert('OCR test failed', 'danger');
+        document.getElementById(id).value = value;
+        showAlert('Installation found. Save the settings to use this path.', 'info');
+    } catch {
+        showAlert('Could not check the server installation.', 'danger');
     }
 }
+
+function detectTesseract() { return detectTool('tesseract_path', 'tesseract-path'); }
+function detectPoppler() { return detectTool('poppler_path', 'poppler-path'); }
+function testOCR() { return runSettingsAction('test/ocr'); }
 
 function installTesseract() {
     showAlert('Please install Tesseract manually. See the Setup Assistant for instructions.', 'info');
@@ -8985,16 +8177,10 @@ function installPoppler() {
     showAlert('Please install Poppler manually. See the Setup Assistant for instructions.', 'info');
 }
 
-async function testPDFProcessing() {
-    showAlert('Testing PDF processing capabilities...', 'info');
-    // This would call the backend to test PDF processing
-}
+function testPDFProcessing() { return testOCR(); }
 
-// checkDatabaseHealth is already defined earlier - removing duplicate
-
-async function vacuumDatabase() {
-    showAlert('Optimizing database...', 'info');
-    // This would call the backend to vacuum the database
+function optimizeDatabase() {
+    return runSettingsAction('database/optimize');
 }
 
 async function getVectorStats() {
@@ -9011,8 +8197,18 @@ async function getVectorStats() {
 }
 
 async function refreshFileStats() {
-    showAlert('Refreshing file statistics...', 'info');
-    // This would call the backend to get file statistics
+    const target = document.getElementById('file-stats');
+    target.textContent = 'Reading library…';
+    try {
+        const response = await authenticatedFetch(API_BASE + '/settings/file-stats');
+        if (!response.ok) throw new Error();
+        const stats = await response.json();
+        const count = stats.count.toLocaleString();
+        target.textContent = count + (stats.count === 1 ? ' file · ' : ' files · ') +
+            formatFileSize(stats.bytes) + ' total';
+    } catch {
+        target.textContent = 'Library statistics unavailable.';
+    }
 }
 
 // Download logs function

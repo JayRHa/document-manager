@@ -70,6 +70,8 @@ async function run() {
                 selected, document.getElementById('review-ai-config').textContent.includes(sample)];
         });
         assert.deepEqual(rendered, [true, 2, true, 'item', true]);
+        await page.evaluate(() => refreshFileStats());
+        assert.match(await page.locator('#file-stats').innerText(), /^2 files/);
         assert.deepEqual(errors, []);
         console.log('PASS: offline login, mobile library, filename and OCR search, Enter and empty input');
     } finally {

@@ -50,7 +50,6 @@ This is the maintained successor to `JayRHa/DocumentManagement`. Before upgradin
 - Semantic search now reads a local SQLite index in `embeddings.sqlite3`. Existing Chroma files are left in place. The application no longer queries a Chroma server. Old vectors are not imported automatically.
 - If you use semantic search, confirm the provider, model and costs, then choose **Settings → Revectorize All**. Check failures afterwards. Individual records are replaced only after a new embedding is available. The index scans vectors linearly and is designed for personal archives.
 - To roll back, restore your backup with the previous image and configuration. Retain the old index until you have checked your results.
-
 - If you use custom OCR binaries, set `TESSERACT_PATH` (file) and `POPPLER_PATH` (directory) on the server before upgrading. The settings page accepts these values and standard installation paths. Set `BACKUP_FOLDER` on the server for scheduled and manual tar archives. Use a private, dedicated directory without symlinks. Configuration ZIPs stay in `data/backups`.
 - Previews, downloads and permission checks now require a library record inside the configured storage directory. Move linked files into storage before upgrading.
 
@@ -59,6 +58,8 @@ This is the maintained successor to `JayRHa/DocumentManagement`. Before upgradin
 Set `ENVIRONMENT=production` and a persistent random `SECRET_KEY` for an HTTPS deployment. See [.env.example](.env.example). Keep credentials outside Git. Terminate TLS at a trusted proxy, restrict network access and review permissions before inviting users. Protect the volume and backups as sensitive data, including OCR text, embeddings, settings and logs.
 
 Optional AI features can send document contents and questions to the provider you configure. Review retention, authorization and billing before enabling them. OCR, library search and the bundled [browser assets](frontend/vendor/README.md) work locally.
+
+Use the administrator settings to verify OCR on a generated image and PDF, check the configured folders, or refresh library size. SQLite optimization runs `PRAGMA optimize` to check query statistics. Settings export, import and ZIP downloads cover non-secret preferences. Store credentials separately. Full backups can still contain secrets.
 
 ## Development
 

@@ -1200,8 +1200,8 @@
                                                             <i class="fas fa-stethoscope me-2"></i>Check Database Health
                                                         </button>
                                                         <button class="btn btn-outline-warning"
-                                                            onclick="vacuumDatabase()">
-                                                            <i class="fas fa-broom me-2"></i>Optimize Database
+                                                            onclick="optimizeDatabase()">
+                                                            <i class="fas fa-broom me-2"></i>Optimize SQLite Queries
                                                         </button>
                                                     </div>
                                                 </div>
@@ -1257,13 +1257,8 @@
                                                                         class="form-control"
                                                                         placeholder="/path/to/document/management"
                                                                         readonly>
-                                                                    <button class="btn btn-outline-secondary"
-                                                                        onclick="selectRootFolder()">
-                                                                        <i class="fas fa-folder-open"></i>
-                                                                    </button>
                                                                 </div>
-                                                                <div class="form-text">Base directory for the document
-                                                                    management system</div>
+                                                                <div class="form-text">Server root directory</div>
                                                             </div>
                                                             <div class="mb-3">
                                                                 <label for="staging-folder" class="form-label">Staging
@@ -1498,18 +1493,7 @@
                                                         <div class="form-text">Set the application logging level</div>
                                                     </div>
                                                     <div class="mb-3">
-                                                        <label for="secret-key" class="form-label">Secret Key</label>
-                                                        <div class="input-group">
-                                                            <input type="text" id="secret-key" class="form-control"
-                                                                placeholder="Your secret key"
-                                                                autocomplete="new-password"
-                                                                style="-webkit-text-security: disc; -moz-text-security: disc; text-security: disc;">
-                                                            <button class="btn btn-outline-secondary"
-                                                                onclick="generateSecretKey()">
-                                                                <i class="fas fa-key"></i>
-                                                            </button>
-                                                        </div>
-                                                        <div class="form-text">Secret key for application security</div>
+                                                        <p class="form-text">Set SECRET_KEY in the server environment. Signing keys are hidden here.</p>
                                                     </div>
                                                     <button class="btn btn-primary w-100"
                                                         onclick="saveSystemSettings()">
@@ -2745,12 +2729,8 @@
                             <div class="input-group">
                                 <input type="text" class="form-control" id="wizard-root-folder"
                                     placeholder="/path/to/document/management" readonly>
-                                <button class="btn btn-outline-secondary" type="button"
-                                    onclick="selectWizardRootFolder()">
-                                    <i class="fas fa-folder-open"></i>
-                                </button>
                             </div>
-                            <div class="form-text">Base directory for the document management system</div>
+                            <div class="form-text">Server root directory</div>
                         </div>
 
                         <div class="row">

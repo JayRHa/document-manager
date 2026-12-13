@@ -260,7 +260,7 @@ class ExtendedSettingsResponse(BaseModel):
     allowed_extensions: str = "pdf,png,jpg,jpeg,tiff,bmp,txt,text,md,markdown"
     
     # Security Settings
-    secret_key: str = "your-secret-key-change-in-production"
+    secret_key: str = ""
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     
@@ -318,11 +318,10 @@ class ExtendedSettingsUpdate(BaseModel):
     log_level: Optional[str] = None
 
 class ExportConfigResponse(BaseModel):
-    include_database: bool = True
-    include_documents: bool = True
-    include_storage: bool = True
-    include_settings: bool = True
-    include_vectors: bool = True
+    version: str
+    exported_at: datetime
+    settings: dict[str, Optional[str]]
+
 
 class SetupRequest(BaseModel):
     openai_api_key: str

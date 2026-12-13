@@ -65,3 +65,15 @@ def test_health_response_hides_internal_details():
     result = settings.health_check(db)
     assert result["status"] == "unhealthy"
     assert "internal detail" not in str(result)
+
+
+def test_settings_without_a_provider_and_masked_updates(monkeypatch):
+    config = Settings(azure_openai_endpoint=None, openai_api_key="fixture")
+    monkeypatch.setattr(settings, "get_settings", lambda db: config)
+    db = Mock()
+    result = settings.get_extended_settings(db=db)
+    assert result.azure_openai_endpoint == ""
+    assert result.openai_api_key == settings.MASK
+    assert not result.secret_key
+    settings.save_setting_to_db(db, "openai_api_key", result.openai_api_key)
+    db.commit.assert_not_called()

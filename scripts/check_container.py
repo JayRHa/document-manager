@@ -3,6 +3,8 @@ import io
 import secrets
 import sys
 import time
+import zipfile
+import json
 import httpx
 from PIL import Image, ImageDraw, ImageFont
 
@@ -38,7 +40,23 @@ for _ in range(60):
     time.sleep(1)
 assert {x["filename"] for x in data["items"]} == {"fixture.pdf", "fixture.png"}, data
 assert all(x["status"] == "Review" for x in data["items"])
+for action in ("test/ocr", "folders/ensure", "database/optimize"):
+    client.post("/api/settings/" + action).raise_for_status()
+config = client.get("/api/settings/extended").raise_for_status().json()
+assert not config["secret_key"]
+assert client.get("/api/settings/file-stats").raise_for_status().json()["count"] == 2
+assert all(client.get("/api/settings/ocr-tools").raise_for_status().json().values())
+exported = client.get("/api/settings/export").raise_for_status().json()["settings"]
+assert not {"jwt_secret_key", "secret_key", "openai_api_key", "azure_openai_api_key", "database_url"} & set(exported)
+backup = client.post("/api/settings/backup").raise_for_status().json()
+archive = client.get("/api/settings/backup/" + backup["backup_id"]).raise_for_status()
+with zipfile.ZipFile(io.BytesIO(archive.content)) as zipped:
+    assert json.loads(zipped.read("config.json"))["settings"] == exported
+print("PASS: generated OCR self-test, folder check, SQLite maintenance, statistics and settings export")
 for item in data["items"]:
+    for mode in ("file", "thumbnail"):
+        preview = client.get(f"/api/documents/{item['id']}/{mode}").raise_for_status()
+        assert len(preview.content) == item["size"]
     content = client.get(f"/api/documents/{item['id']}/download").raise_for_status().content
     assert len(content) == item["size"]
 print("PASS: new account, login, two uploads, OCR, archive search and both downloads")

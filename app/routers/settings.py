@@ -10,7 +10,7 @@ from pathlib import Path
 from datetime import datetime
 
 from ..database import get_db
-from ..models import Settings as SettingsModel, User
+from ..models import Settings as SettingsModel, User, Document
 from ..schemas import ExtendedSettingsResponse, ExtendedSettingsUpdate, ExportConfigResponse, AIProviderConfig
 from pydantic import BaseModel
 from ..config import get_settings, reset_settings
@@ -27,6 +27,74 @@ class AIProviderStatus(BaseModel):
     models: Dict[str, str]
 
 router = APIRouter()
+
+MASK = "•" * 44
+PRIVATE_SETTINGS = {"openai_api_key", "azure_openai_api_key", "secret_key", "jwt_secret_key", "database_url"}
+
+
+def _masked(value):
+    return MASK if value else ""
+
+
+@router.get("/file-stats")
+def file_stats(db: Session = Depends(get_db), current_user: User = Depends(require_admin_flexible)):
+    """Summarize the library in one query without loading document content."""
+    from sqlalchemy import func
+    count, size = db.query(func.count(Document.id), func.sum(Document.file_size)).one()
+    return {"count": count, "bytes": size or 0}
+
+
+@router.post("/folders/ensure")
+def ensure_folders(db: Session = Depends(get_db), current_user: User = Depends(require_admin_flexible)):
+    from ..services.folder_setup import setup_folders
+    try:
+        setup_folders(db)
+    except OSError:
+        raise HTTPException(status_code=409, detail="Check the configured folders and server permissions.")
+    return {"message": "All four configured folders are available."}
+
+
+@router.get("/ocr-tools")
+def detect_tools(current_user: User = Depends(require_admin_flexible)):
+    settings = get_settings()
+    return {key: next((path for path in settings.ocr_paths(key) if _tool_exists(key, path)), None)
+            for key in ("tesseract_path", "poppler_path")}
+
+
+@router.post("/test/ocr")
+def test_ocr(db: Session = Depends(get_db), current_user: User = Depends(require_admin_flexible)):
+    """Exercise the saved configuration on a generated page. Never read a user's document."""
+    from PIL import Image, ImageDraw, ImageFont
+    from ..services.ocr_service import OCRService
+    try:
+        ocr = OCRService(db)
+        with tempfile.TemporaryDirectory() as temp:
+            page = Image.new("RGB", (1100, 250), "white")
+            ImageDraw.Draw(page).text((45, 50), "ARCHIVE SAMPLE", fill="black", font=ImageFont.load_default(size=92))
+            for suffix in (".png", ".pdf"):
+                path = Path(temp) / ("sample" + suffix)
+                page.save(path)
+                if "ARCHIVE" not in ocr.extract_text(path).upper():
+                    raise ValueError("Check OCR")
+    except Exception:
+        raise HTTPException(status_code=503, detail="The sample failed. Check Tesseract, Poppler and language data.")
+    return {"message": "Recognized the test text in an image and a PDF."}
+
+
+@router.post("/database/optimize")
+def optimize_database(db: Session = Depends(get_db), current_user: User = Depends(require_admin_flexible)):
+    """Let SQLite update query planning statistics when needed."""
+    from sqlalchemy import text
+    if db.get_bind().dialect.name != "sqlite":
+        raise HTTPException(status_code=409, detail="This maintenance action only supports SQLite.")
+    try:
+        db.execute(text("PRAGMA optimize"))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=503, detail="SQLite maintenance could not finish.")
+    return {"message": "SQLite checked query statistics and updated them if needed."}
+
 
 @router.get("/health/")
 def health_check(db: Session = Depends(get_db)):
@@ -84,6 +152,8 @@ def debug_azure_settings(
 
 def save_setting_to_db(db: Session, key: str, value: str, description: str = None):
     """Save or update a setting in the database"""
+    if key in PRIVATE_SETTINGS and (not value or value == MASK):
+        return
     setting = db.query(SettingsModel).filter(SettingsModel.key == key).first()
     
     if setting:
@@ -110,7 +180,9 @@ def get_all_settings(
 ):
     """Get all settings from database"""
     settings = db.query(SettingsModel).all()
-    return settings
+    return [{**{column.name: getattr(row, column.name) for column in SettingsModel.__table__.columns},
+             "value": _masked(row.value) if row.key in PRIVATE_SETTINGS else row.value}
+            for row in settings]
 
 @router.get("/setup-config")
 def get_setup_config(
@@ -119,16 +191,15 @@ def get_setup_config(
 ):
     """Get current configuration for setup wizard (admin only).
 
-    This endpoint returns OpenAI and Azure OpenAI API keys in cleartext, so
-    it must require admin authentication.
+    Only indicate whether a provider key exists.
     """
     try:
         config = get_settings(db)
 
         return {
             "ai_provider": config.ai_provider,
-            "openai_api_key": config.openai_api_key if config.openai_api_key else "",
-            "azure_openai_api_key": config.azure_openai_api_key if config.azure_openai_api_key else "",
+            "openai_api_key": _masked(config.openai_api_key),
+            "azure_openai_api_key": _masked(config.azure_openai_api_key),
             "azure_openai_endpoint": config.azure_openai_endpoint,
             "azure_openai_chat_deployment": config.azure_openai_chat_deployment,
             "azure_openai_embeddings_deployment": config.azure_openai_embeddings_deployment,
@@ -205,7 +276,7 @@ def get_extended_settings(
         config = get_settings(db)
         
         return ExtendedSettingsResponse(
-            openai_api_key=config.openai_api_key if config.openai_api_key else "",
+            openai_api_key=_masked(config.openai_api_key),
             root_folder=config.root_folder if config.root_folder else str(Path.cwd()),
             staging_folder=config.staging_folder,
             storage_folder=config.storage_folder,
@@ -222,17 +293,17 @@ def get_extended_settings(
             embedding_model=config.embedding_model,
             chat_model=config.chat_model,
             analysis_model=config.analysis_model,
-            azure_openai_api_key=config.azure_openai_api_key if config.azure_openai_api_key else "",
-            azure_openai_endpoint=config.azure_openai_endpoint,
+            azure_openai_api_key=_masked(config.azure_openai_api_key),
+            azure_openai_endpoint=config.azure_openai_endpoint or "",
             azure_openai_api_version=config.azure_openai_api_version,
             azure_openai_chat_deployment=config.azure_openai_chat_deployment,
             azure_openai_embeddings_deployment=config.azure_openai_embeddings_deployment,
             # Add missing required fields
-            database_url=config.database_url,
+            database_url=config.database_url.split(":", 1)[0] + " (configured)",
             chroma_host=config.chroma_host,
             chroma_port=config.chroma_port,
             chroma_collection_name=config.chroma_collection_name,
-            secret_key=config.secret_key,
+            secret_key="",
             algorithm=config.algorithm,
             access_token_expire_minutes=config.access_token_expire_minutes
         )
@@ -276,7 +347,7 @@ def update_extended_settings(
         # Create folders if paths were updated
         if any(key in update_dict for key in ["root_folder", "staging_folder", "storage_folder", "data_folder", "logs_folder"]):
             from ..services.folder_setup import setup_folders
-            setup_folders()
+            setup_folders(db)
         
         return {
             "message": "Settings updated successfully",
@@ -554,6 +625,14 @@ def update_file_settings(
     
     return {"message": "File settings updated successfully"}
 
+def _tool_exists(key, path):
+    import os
+    if key == "tesseract_path":
+        return Path(path).is_file()
+    suffix = ".exe" if os.name == "nt" else ""
+    return all((Path(path) / (tool + suffix)).is_file() for tool in ("pdftoppm", "pdfinfo"))
+
+
 def _validate_tools(values):
     settings = get_settings()
     for key in ("tesseract_path", "poppler_path"):
@@ -563,10 +642,7 @@ def _validate_tools(values):
         selected = next((path for path in settings.ocr_paths(key) if path == value), None)
         if not selected:
             raise HTTPException(status_code=400, detail="Use an OCR installation configured on the server")
-        tool = Path(selected)
-        if key == "poppler_path":
-            tool = tool / "pdftoppm"
-        if not tool.is_file():
+        if not _tool_exists(key, selected):
             raise HTTPException(status_code=400, detail="OCR tool unavailable on this server")
 
 
@@ -609,7 +685,7 @@ def update_folder_paths(
     # Create folders if they don't exist
     if updated:
         from ..services.folder_setup import setup_folders
-        setup_folders()
+        setup_folders(db)
     
     return {"message": f"Updated folders: {', '.join(updated)}", "updated": updated}
 
@@ -618,7 +694,7 @@ def export_configuration(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_flexible),
 ) -> ExportConfigResponse:
-    """Export all configuration settings (admin only).
+    """Export non-secret preferences (admin only).
 
     The settings table contains the OpenAI/Azure API keys and the JWT
     secret in cleartext. Without admin authentication this endpoint
@@ -627,7 +703,8 @@ def export_configuration(
     try:
         # Get all settings from database
         db_settings = db.query(SettingsModel).all()
-        settings_dict = {setting.key: setting.value for setting in db_settings}
+        settings_dict = {row.key: row.value for row in db_settings
+                         if row.key in ExtendedSettingsUpdate.model_fields and row.key not in PRIVATE_SETTINGS}
 
         return ExportConfigResponse(
             version="1.0",
@@ -662,6 +739,10 @@ async def import_configuration(
         
         if not isinstance(config_data["settings"], dict):
             raise HTTPException(status_code=400, detail="Invalid settings")
+        # Older exports can contain secrets. Restore preferences only.
+        config_data["settings"] = {key: value for key, value in config_data["settings"].items()
+                                   if key in ExtendedSettingsUpdate.model_fields and key not in PRIVATE_SETTINGS
+                                   and isinstance(value, str)}
         _validate_tools(config_data["settings"])
         # Import settings
         imported_count = 0
@@ -691,55 +772,25 @@ async def backup_system(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin_flexible),
 ) -> Dict[str, str]:
-    """Create a full system backup (admin only).
+    """Create a ZIP of non-secret preferences, separate from full tar backups."""
+    import secrets
 
-    The exported backup contains all configuration settings, including the
-    cleartext OpenAI/Azure API keys and the JWT secret.
-    """
     try:
-        backup_id = datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_dir = Path("data/backups") / backup_id
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        
-        # Export configuration
-        db_settings = db.query(SettingsModel).all()
-        settings_dict = {setting.key: setting.value for setting in db_settings}
-        
-        config_data = {
-            "version": "1.0",
-            "exported_at": datetime.now().isoformat(),
-            "settings": settings_dict
-        }
-        
-        with open(backup_dir / "config.json", "w") as f:
-            json.dump(config_data, f, indent=2)
-        
-        # Create backup info
-        info = {
-            "backup_id": backup_id,
-            "created_at": datetime.now().isoformat(),
-            "system_version": "1.0.0"
-        }
-        
-        with open(backup_dir / "backup_info.json", "w") as f:
-            json.dump(info, f, indent=2)
-        
-        # Create zip file
-        zip_path = Path("data/backups") / f"backup_{backup_id}.zip"
-        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-            for file_path in backup_dir.rglob("*"):
-                if file_path.is_file():
-                    zf.write(file_path, file_path.relative_to(backup_dir))
-        
-        # Clean up temporary directory
-        shutil.rmtree(backup_dir)
-        
-        return {
-            "backup_id": backup_id,
-            "file_path": str(zip_path),
-            "message": "Backup created successfully"
-        }
-        
+        backup_id = datetime.now().strftime("%Y%m%d_%H%M%S_") + secrets.token_hex(4)
+        folder = Path("data/backups")
+        if folder.is_symlink():
+            raise HTTPException(status_code=409, detail="Check the backup directory.")
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        config = export_configuration(db, current_user)
+        info = {"backup_id": backup_id, "created_at": config.exported_at.isoformat(),
+                "contents": "Preferences only. No documents, provider keys or signing secrets."}
+        zip_path = folder / f"backup_{backup_id}.zip"
+        with zipfile.ZipFile(zip_path, "x", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("config.json", config.model_dump_json(indent=2))
+            archive.writestr("backup_info.json", json.dumps(info, indent=2))
+        return {"backup_id": backup_id, "file_path": str(zip_path),
+                "message": "Preferences saved. Back up files and credentials separately."}
+
     except HTTPException:
         raise
     except Exception:
@@ -752,7 +803,7 @@ def download_backup(
 ):
     """Download a backup file (admin only).
 
-    The backup archive contains every configuration setting (including
+    Legacy backup archives can contain every configuration setting (including
     OpenAI/Azure keys and the JWT secret), so this must require admin
     authentication. The backup_id is also validated to prevent path
     traversal: the resolved path must stay inside data/backups, and the
