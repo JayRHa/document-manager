@@ -1,5 +1,4 @@
 import shutil
-import magic
 from pathlib import Path
 from datetime import datetime
 from typing import Optional
@@ -193,7 +192,10 @@ class DocumentProcessor:
             db.commit()
             
             # Step 8: Generate and store embeddings
-            if document.full_text:
+            if not self.ai_service or not document.full_text:
+                document.vector_status = "skipped"
+                db.commit()
+            else:
                 try:
                     self._store_embeddings(document, db)
                     self._log_processing(db, document.id, "embeddings", "success", 
@@ -231,6 +233,7 @@ class DocumentProcessor:
     def _get_mime_type(self, file_path: Path) -> str:
         """Get MIME type of file"""
         try:
+            import magic
             mime = magic.Magic(mime=True)
             return mime.from_file(str(file_path))
         except Exception:

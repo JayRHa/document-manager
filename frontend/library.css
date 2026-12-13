@@ -1,0 +1,65 @@
+body {font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif}
+body:has(.login-container) {background:#f1f5fb;padding:20px}
+.login-container {border:1px solid #dfe6f1;box-shadow:0 12px 42px #20375514}
+.login-header,.navbar.fixed-top {background:#10233d!important;color:#fff}
+.login-header {border-top:5px solid #6be4ca}
+.login-header h1 {letter-spacing:-.7px}
+.btn-login,.btn-login:hover {background:#165bd1}
+.navbar .navbar-brand {color:#fff!important;-webkit-text-fill-color:white;font-size:18px;letter-spacing:-.5px}
+.navbar .navbar-brand i {-webkit-text-fill-color:#6be4ca}
+.navbar.fixed-top .container-fluid {padding:0 2.5%!important}
+.navbar .nav-link {white-space:nowrap;font-size:14px!important;padding:8px 10px!important}
+.navbar.fixed-top .navbar-nav .nav-link.active {background:#ffffff24!important;box-shadow:none!important}
+.in-library {background:#f3f6fa!important;color:#152842}
+.in-library .mobile-only,.in-library .navbar-search-group {display:none!important}
+.in-library .main-content {margin:0 auto!important;padding:100px 4vw 56px!important;max-width:1500px}
+#library-tab {--line:#dde5ee;--ink:#152842;--dim:#576b84;--blue:#125ccb;line-height:1.45;color:var(--ink);font-size:15px}
+#library-tab button,#library-tab select {border:1px solid var(--line);border-radius:8px;color:var(--ink);background:white;padding:9px 14px;font:inherit;cursor:pointer}
+#library-tab button:hover {background:#e8f1ff}
+#library-tab button:disabled {opacity:.45;cursor:default}
+#library-tab button:focus-visible,#library-tab a:focus-visible,#library-tab select:focus-visible,.lib-field:focus-within {outline:3px solid #77aff7;outline-offset:1px}
+#library-tab .lib-primary {background:var(--blue);color:#fff;font-weight:600;border:1px solid transparent;padding:11px 17px}
+#library-tab .lib-primary:hover {background:#094aaa}
+.lib-primary i {margin-right:6px}
+.lib-heading,.lib-tools,.lib-pager,.lib-actions {display:flex;justify-content:space-between;align-items:center;gap:12px}
+.lib-heading {margin-bottom:20px}
+.lib-kicker {color:#2766ac;font-size:11px;font-weight:750;letter-spacing:1.7px;margin-bottom:7px}
+#library-tab h1 {font-size:clamp(34px,4vw,47px);font-weight:750;letter-spacing:-.05em;line-height:1.07;margin:0;color:var(--ink)}
+.lib-field {display:flex;align-items:center;background:white;border-radius:10px;border:1px solid #cdd9e7;padding:11px 15px;flex:1;gap:12px;color:var(--dim);margin:0;min-width:0}
+.lib-field input {flex:1;background:transparent;outline:0;border:none;color:var(--ink);min-width:0;font:inherit}
+.lib-field kbd {background:#eff3f9;color:var(--dim);font-size:13px;border:1px solid var(--line)}
+#lib-queues {display:flex;gap:7px;margin:17px 0 23px;flex-wrap:wrap}
+#lib-queues button {background:transparent;font-size:14px;border:none;font-weight:550;padding:8px 11px;color:var(--dim)}
+#lib-queues span {margin-left:8px;font-size:12px;color:inherit;opacity:.8}
+#lib-queues button[aria-pressed=true] {background:#dceaff;color:#0b50b6}
+.lib-layout {display:grid;grid-template-columns:minmax(0,1.9fr) minmax(320px,1fr);gap:22px;align-items:start}
+.lib-list,#lib-preview {background:white;border:1px solid var(--line);border-radius:14px;min-width:0;box-shadow:0 3px 8px #17386004;overflow:hidden}
+#lib-preview {padding:25px;position:sticky;top:88px;scroll-margin-top:94px;overflow-wrap:anywhere}
+#library-tab h2 {font-size:24px;letter-spacing:-.035em;color:var(--ink);font-weight:680;line-height:1.23;margin:10px 0 5px}
+.lib-original,.lib-pager,.lib-info span,.lib-doc time,#lib-preview dt {font-size:13px;color:var(--dim)}
+#library-tab .lib-doc {display:grid;width:100%;grid-template-columns:42px minmax(0,1fr) 98px 86px;align-items:center;text-align:left;gap:12px;border:0;border-bottom:1px solid #e8edf4;border-radius:0;padding:16px 19px}
+#library-tab .lib-doc[aria-pressed=true] {background:#ecf4ff;box-shadow:inset 4px 0 var(--blue)}
+.lib-info>* {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-info strong {font-weight:610;margin-bottom:2px}
+.lib-ext {border-radius:5px 12px 5px 5px;background:#dce9ff;color:#1851b0;font-size:10px;font-weight:bold;width:36px;text-align:center;padding:13px 0}
+.lib-ext.pdf {background:#ffe5e2;color:#ab413a}
+.lib-state {background:#fff3dc;color:#82511f;border-radius:6px;padding:4px 8px;font-size:12px;font-weight:600;justify-self:end}
+.lib-state.approved {background:#dcf7ee;color:#126346}
+.lib-state.failed {background:#fee4eb;color:#9e283f}
+.lib-state.processing {background:#dbeafb;color:#0a4b9b}
+.lib-pager {padding:12px 19px}
+#library-tab .lib-pager button {margin-left:5px;padding:4px 12px;font-size:17px}
+.lib-actions {justify-content:start;flex-wrap:wrap;font-size:14px;margin:20px 0 24px;gap:18px}
+.lib-actions a {color:var(--blue)}
+#lib-preview dl {display:grid;grid-template-columns:90px 1fr;gap:9px;font-size:14px;border-block:1px solid var(--line);padding:17px 0}
+#lib-preview dd {margin:0}
+.lib-excerpt {font-size:14px;line-height:1.7;white-space:pre-wrap;max-height:34vh;overflow:auto;color:#374d67}
+.lib-empty {padding:55px 20px;text-align:center}
+.lib-empty>i {font-size:38px;color:var(--blue);margin-bottom:12px}
+.lib-empty p {max-width:400px;margin:10px auto 19px;color:var(--dim)}
+@media(max-width:1250px){.navbar .nav-link i {display:none}.navbar.fixed-top .navbar-nav{margin-right:0!important}.navbar .nav-link{padding:7px!important}}
+@media(max-width:860px){.lib-layout{grid-template-columns:1fr}.in-library .main-content{padding:87px 4vw 40px!important}#lib-preview{position:static}.lib-tools{flex-wrap:wrap;gap:9px}.lib-field{flex-basis:100%}#lib-sort{flex:1}#lib-queues{gap:4px;margin:12px 0}#lib-queues button{padding:7px;font-size:13px}#library-tab .lib-doc{grid-template-columns:35px minmax(0,1fr) auto;padding:13px 11px;gap:8px}.lib-doc time{display:none}.lib-state{font-size:11px}#library-tab .lib-primary{font-size:13px;padding:10px}.lib-kicker{font-size:9px}.lib-info{font-size:14px}}
+
+body.in-library::before {display:none!important}
+.in-library .navbar a[onclick="showTab('library')"].nav-link{color:white!important;background:#ffffff20!important}
+#lib-preview .lib-excerpt{white-space:pre-line}

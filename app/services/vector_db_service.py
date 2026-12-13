@@ -1,249 +1,80 @@
-import chromadb
-from typing import List, Dict, Any, Optional
-from loguru import logger
-from sqlalchemy.orm import Session
+"""Small, persistent cosine index for personal archives. No model downloads."""
+import heapq
+import json
+import math
+import sqlite3
+from array import array
+from contextlib import contextmanager, closing
+from pathlib import Path
+
 from ..config import get_settings
 
+
+def _unit(values):
+    values = tuple(float(v) for v in values)
+    length = math.hypot(*values)
+    if not length or not math.isfinite(length):
+        raise ValueError("An embedding must be finite and nonzero")
+    return array("f", (v / length for v in values))
+
+
 class VectorDBService:
-    _instance = None
-    _client = None
-    _collection = None
-    _db = None
-    
-    def __new__(cls, db: Session = None):
-        if cls._instance is None:
-            cls._instance = super(VectorDBService, cls).__new__(cls)
-            cls._instance._db = db
-            cls._instance.settings = get_settings(db)
-            cls._instance._setup_client()
-        elif db and db != cls._instance._db:
-            # Update settings if a different database session is provided
-            cls._instance._db = db
-            cls._instance.settings = get_settings(db)
-        return cls._instance
-    
-    @property
-    def client(self):
-        return self._client
-    
-    @property 
-    def collection(self):
-        return self._collection
-    
-    def _setup_client(self):
-        """Setup ChromaDB client"""
-        try:
-            # Check if external ChromaDB server is configured
-            if self.settings.chroma_host != "localhost" or self.settings.chroma_port != 8001:
-                # Try to connect to external ChromaDB server
-                try:
-                    VectorDBService._client = chromadb.HttpClient(
-                        host=self.settings.chroma_host,
-                        port=self.settings.chroma_port
-                    )
-                    # Test connection
-                    VectorDBService._client.heartbeat()
-                    logger.info(f"Connected to ChromaDB server at {self.settings.chroma_host}:{self.settings.chroma_port}")
-                except Exception as e:
-                    logger.warning(f"Failed to connect to ChromaDB server: {e}")
-                    raise
-            else:
-                # Use persistent client for local storage
-                import os
-                persist_directory = os.path.join(self.settings.data_dir, "chroma")
-                os.makedirs(persist_directory, exist_ok=True)
-                
-                VectorDBService._client = chromadb.PersistentClient(
-                    path=persist_directory
-                )
-                logger.info(f"Using persistent ChromaDB at: {persist_directory}")
-                
-            # Get or create collection
-            try:
-                VectorDBService._collection = VectorDBService._client.get_collection(
-                    name=self.settings.chroma_collection_name
-                )
-                logger.info(f"Connected to existing collection: {self.settings.chroma_collection_name}")
-            except Exception:
-                VectorDBService._collection = VectorDBService._client.create_collection(
-                    name=self.settings.chroma_collection_name,
-                    metadata={"description": "Document embeddings for semantic search", "hnsw:space": "cosine"}
-                )
-                logger.info(f"Created new collection: {self.settings.chroma_collection_name}")
-                
-        except Exception as e:
-            logger.warning(f"Failed to setup persistent ChromaDB: {e}")
-            logger.info("Falling back to in-memory ChromaDB client")
-            # Fallback to in-memory client
-            VectorDBService._client = chromadb.Client()
-            VectorDBService._collection = VectorDBService._client.get_or_create_collection(
-                name=self.settings.chroma_collection_name,
-                metadata={"description": "Document embeddings for semantic search", "hnsw:space": "cosine"}
-            )
-            logger.info(f"Created in-memory collection: {self.settings.chroma_collection_name}")
-    
-    def add_document(self, document_id: str, text: str, embeddings: List[float], metadata: Dict[str, Any]):
-        """Add a document to the vector database"""
-        try:
-            if self.collection is None:
-                logger.warning("Vector DB collection is not initialized")
-                return
-                
-            self.collection.add(
-                ids=[document_id],
-                embeddings=[embeddings],
-                documents=[text],
-                metadatas=[metadata]
-            )
-            logger.debug(f"Added document to vector DB: {document_id}")
-            
-        except Exception as e:
-            logger.error(f"Failed to add document to vector DB: {e}")
-            raise
-    
-    def update_document(self, document_id: str, text: str, embeddings: List[float], metadata: Dict[str, Any]):
-        """Update a document in the vector database"""
-        try:
-            if self.collection is None:
-                logger.warning("Vector DB collection is not initialized")
-                return
-                
-            # ChromaDB doesn't have direct update, so we delete and add
-            self.delete_document(document_id)
-            self.add_document(document_id, text, embeddings, metadata)
-            logger.debug(f"Updated document in vector DB: {document_id}")
-            
-        except Exception as e:
-            logger.error(f"Failed to update document in vector DB: {e}")
-            raise
-    
-    def delete_document(self, document_id: str):
-        """Delete a document from the vector database"""
-        try:
-            if self.collection is None:
-                logger.warning("Vector DB collection is not initialized")
-                return
-                
-            self.collection.delete(ids=[document_id])
-            logger.debug(f"Deleted document from vector DB: {document_id}")
-            
-        except Exception as e:
-            logger.warning(f"Failed to delete document from vector DB (may not exist): {e}")
-    
-    def search_similar(self, query_embeddings: List[float], limit: int = 10, 
-                      filters: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-        """Search for similar documents using vector similarity"""
-        try:
-            if self.collection is None:
-                logger.warning("Vector DB collection is not initialized")
-                return []
-                
-            # Prepare where clause for filtering
-            where_clause = None
-            if filters:
-                where_clause = {}
-                for key, value in filters.items():
-                    if value is not None:
-                        where_clause[key] = value
-            
-            results = self.collection.query(
-                query_embeddings=[query_embeddings],
-                n_results=limit,
-                where=where_clause
-            )
-            
-            # Format results
-            documents = []
-            if results['ids'] and results['ids'][0]:
-                for i in range(len(results['ids'][0])):
-                    distance = results['distances'][0][i] if results['distances'] else None
-                    # Convert distance to similarity score (lower distance = higher similarity)
-                    # ChromaDB cosine distance: 0 = identical, 2 = opposite
-                    # Convert to 0-1 similarity score where 1 = most similar
-                    if distance is not None:
-                        # Normalize cosine distance (0-2) to similarity score (1-0)
-                        score = max(0, 1 - (distance / 2.0))
-                    else:
-                        score = 0.0
-                    
-                    doc = {
-                        'id': results['ids'][0][i],
-                        'distance': distance,
-                        'score': max(0, score),  # Ensure score is non-negative
-                        'text': results['documents'][0][i] if results['documents'] else None,
-                        'metadata': results['metadatas'][0][i] if results['metadatas'] else {}
-                    }
-                    documents.append(doc)
-            
-            logger.debug(f"Found {len(documents)} similar documents")
-            return documents
-            
-        except Exception as e:
-            logger.error(f"Failed to search similar documents: {e}")
-            raise
-    
-    def search_by_text(self, query: str, limit: int = 10, 
-                      filters: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-        """Search documents by text query (using ChromaDB's built-in embedding)"""
-        try:
-            where_clause = None
-            if filters:
-                where_clause = {}
-                for key, value in filters.items():
-                    if value is not None:
-                        where_clause[key] = value
-            
-            results = self.collection.query(
-                query_texts=[query],
-                n_results=limit,
-                where=where_clause
-            )
-            
-            # Format results
-            documents = []
-            if results['ids'] and results['ids'][0]:
-                for i in range(len(results['ids'][0])):
-                    doc = {
-                        'id': results['ids'][0][i],
-                        'distance': results['distances'][0][i] if results['distances'] else None,
-                        'text': results['documents'][0][i] if results['documents'] else None,
-                        'metadata': results['metadatas'][0][i] if results['metadatas'] else {}
-                    }
-                    documents.append(doc)
-            
-            logger.debug(f"Found {len(documents)} documents for text query")
-            return documents
-            
-        except Exception as e:
-            logger.error(f"Failed to search by text: {e}")
-            raise
-    
-    def get_collection_stats(self) -> Dict[str, Any]:
-        """Get statistics about the collection"""
-        try:
-            count = self.collection.count()
-            return {
-                "document_count": count,
-                "collection_name": self.settings.chroma_collection_name
-            }
-        except Exception as e:
-            logger.error(f"Failed to get collection stats: {e}")
-            return {"document_count": 0, "collection_name": self.settings.chroma_collection_name}
-    
-    def reset_collection(self):
-        """Reset (clear) the entire collection"""
-        try:
-            # Delete the collection
-            VectorDBService._client.delete_collection(name=self.settings.chroma_collection_name)
-            
-            # Recreate it
-            VectorDBService._collection = VectorDBService._client.create_collection(
-                name=self.settings.chroma_collection_name,
-                metadata={"description": "Document embeddings for semantic search", "hnsw:space": "cosine"}
-            )
-            
-            logger.info(f"Reset collection: {self.settings.chroma_collection_name}")
-            
-        except Exception as e:
-            logger.error(f"Failed to reset collection: {e}")
-            raise
+    def __init__(self, db=None):
+        config = get_settings(db)
+        self.name = config.chroma_collection_name
+        root = Path(config.data_dir)
+        root.mkdir(exist_ok=True, parents=True)
+        self.path = root / "embeddings.sqlite3"
+        self.legacy = (root / "chroma" / "chroma.sqlite3").exists()
+        with self._connect() as conn:
+            conn.execute("""CREATE TABLE IF NOT EXISTS embeddings (
+                collection TEXT NOT NULL, id TEXT NOT NULL, vector BLOB NOT NULL,
+                body TEXT NOT NULL, metadata TEXT NOT NULL,
+                PRIMARY KEY (collection, id))""")
+
+    @contextmanager
+    def _connect(self):
+        with closing(sqlite3.connect(self.path, timeout=15)) as conn, conn:
+            yield conn
+
+    def add_document(self, document_id, text, embeddings, metadata):
+        vector = _unit(embeddings).tobytes()
+        with self._connect() as conn:
+            conn.execute("""INSERT INTO embeddings VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(collection,id) DO UPDATE SET vector=excluded.vector,
+                body=excluded.body, metadata=excluded.metadata""",
+                (self.name, document_id, vector, text, json.dumps(metadata, allow_nan=False)))
+
+    update_document = add_document
+
+    def delete_document(self, document_id):
+        with self._connect() as conn:
+            conn.execute("DELETE FROM embeddings WHERE collection=? AND id=?", (self.name, document_id))
+
+    def search_similar(self, query_embeddings, limit=10, filters=None):
+        query = _unit(query_embeddings)
+        def candidates(conn):
+            rows = conn.execute("SELECT id, vector, metadata FROM embeddings WHERE collection=?", (self.name,))
+            for key, blob, raw in rows:
+                if len(blob) != len(query) * query.itemsize:
+                    continue
+                metadata = json.loads(raw)
+                if any(metadata.get(k) != v for k, v in (filters or {}).items() if v is not None):
+                    continue
+                cosine = sum(a*b for a, b in zip(query, array("f", blob)))
+                yield max(-1.0, min(1.0, cosine)), key, metadata
+        with self._connect() as conn:
+            results = []
+            for cosine, key, metadata in heapq.nlargest(limit, candidates(conn)):
+                record = conn.execute("SELECT body FROM embeddings WHERE collection=? AND id=?",
+                                      (self.name, key)).fetchone()
+                if record:
+                    results.append(dict(id=key, score=(1+cosine)/2, distance=1-cosine,
+                                        text=record[0], metadata=metadata))
+            return results
+
+    def get_collection_stats(self):
+        with self._connect() as conn:
+            count, = conn.execute("SELECT count(*) FROM embeddings WHERE collection=?", (self.name,)).fetchone()
+        return dict(document_count=count, collection_name=self.name, backend="SQLite",
+                    legacy_index_present=self.legacy)

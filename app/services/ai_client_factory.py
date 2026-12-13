@@ -5,7 +5,6 @@ from openai import OpenAI, AzureOpenAI
 from typing import Union
 from loguru import logger
 from sqlalchemy.orm import Session
-import httpx
 from ..config import get_settings
 
 class AIClientFactory:
@@ -23,25 +22,12 @@ class AIClientFactory:
                 
             logger.info(f"Creating Azure OpenAI client with endpoint: {settings.azure_openai_endpoint}")
             
-            # Create HTTP client with timeout
-            http_client = httpx.Client(
-                timeout=httpx.Timeout(
-                    connect=10.0,  # Connection timeout
-                    read=settings.ai_request_timeout,  # Read timeout
-                    write=10.0,  # Write timeout
-                    pool=5.0  # Pool timeout
-                ),
-                limits=httpx.Limits(
-                    max_connections=20,
-                    max_keepalive_connections=5
-                )
-            )
-            
             return AzureOpenAI(
                 api_key=settings.azure_openai_api_key,
                 api_version=settings.azure_openai_api_version,
                 azure_endpoint=settings.azure_openai_endpoint,
-                http_client=http_client
+                timeout=settings.ai_request_timeout,
+                max_retries=settings.ai_max_retries
             )
         else:
             # Standard OpenAI client
@@ -50,23 +36,10 @@ class AIClientFactory:
                 
             logger.info("Creating standard OpenAI client")
             
-            # Create HTTP client with timeout
-            http_client = httpx.Client(
-                timeout=httpx.Timeout(
-                    connect=10.0,  # Connection timeout
-                    read=settings.ai_request_timeout,  # Read timeout
-                    write=10.0,  # Write timeout
-                    pool=5.0  # Pool timeout
-                ),
-                limits=httpx.Limits(
-                    max_connections=20,
-                    max_keepalive_connections=5
-                )
-            )
-            
             return OpenAI(
                 api_key=settings.openai_api_key,
-                http_client=http_client
+                timeout=settings.ai_request_timeout,
+                max_retries=settings.ai_max_retries
             )
     
     @staticmethod

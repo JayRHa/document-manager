@@ -13,13 +13,19 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
       - name: Install test dependencies
-        run: pip install fastapi pydantic-settings sqlalchemy loguru watchdog passlib pytesseract Pillow pytest
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y tesseract-ocr poppler-utils libmagic1
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+          node --check frontend/app.js
+          node --check frontend/library.js
       - name: Run regression tests
         run: python -m pytest tests -q
       - name: Parse PowerShell scripts
@@ -36,3 +42,9 @@ jobs:
             $errors | Format-List
             exit 1
           }
+      - name: Test upload, OCR, search and download in a fresh container
+        run: |
+          docker build -t document-manager:test .
+          id=$(docker run --rm -d -e SECRET_KEY="$(openssl rand -hex 32)" -p 127.0.0.1::8000 document-manager:test)
+          trap 'docker stop "$id"' EXIT
+          python scripts/check_container.py "$(docker port "$id" 8000/tcp | cut -d: -f2)"

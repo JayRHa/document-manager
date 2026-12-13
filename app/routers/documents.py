@@ -113,6 +113,8 @@ def get_documents(
     # Reminder filtering
     if reminder_filter == "has":
         query = query.filter(Document.reminder_date.isnot(None))
+    elif reminder_filter == "none":
+        query = query.filter(Document.reminder_date.is_(None))
     elif reminder_filter == "overdue":
         from datetime import datetime
         query = query.filter(
@@ -335,7 +337,7 @@ async def upload_document(
     settings = get_settings(db)
     
     # Read file content
-    content = await file.read()
+    content = await file.read(settings.max_file_size_bytes + 1)
     
     try:
         # Validate file upload with security checks

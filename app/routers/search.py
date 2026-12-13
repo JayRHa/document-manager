@@ -111,12 +111,13 @@ def test_fulltext_search(
 
 @router.get("/vector-stats")
 def get_vector_db_stats(
+    db: Session = Depends(get_db),
     current_user: User = Depends(require_permission_flexible("documents.read"))
 ):
     """Get statistics about the vector database"""
     try:
         from ..services.vector_db_service import VectorDBService
-        vector_db = VectorDBService()
+        vector_db = VectorDBService(db)
         return vector_db.get_collection_stats()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to get vector DB stats: {str(e)}")
@@ -127,88 +128,29 @@ def rebuild_embeddings(
     current_user: User = Depends(require_permission_flexible("documents.write"))
 ):
     """Rebuild all document embeddings (admin function)"""
-    try:
-        from ..services.vector_db_service import VectorDBService
-        from ..models import Document, ProcessingLog
-        
-        vector_db = VectorDBService()
-        
-        # Reset collection
-        vector_db.reset_collection()
-        
-        # Log the start of reembedding process
-        start_log = ProcessingLog(
-            document_id=None,
-            operation="reembedding_start",
-            status="info",
-            message="Started reembedding process for all documents"
-        )
-        db.add(start_log)
-        db.commit()
-        
-        # Rebuild embeddings for all documents
-        documents = db.query(Document).filter(Document.full_text.isnot(None)).all()
-        
-        processed = 0
-        errors = 0
-        
-        # Import document processor once
-        from ..services.document_processor import DocumentProcessor
-        processor = DocumentProcessor()
-        
-        for doc in documents:
-            try:
-                # Use document processor's embedding generation for consistency
-                processor._store_embeddings(doc, db)
-                
-                # Log successful reembedding for this document
-                success_log = ProcessingLog(
-                    document_id=doc.id,
-                    operation="reembedding",
-                    status="success",
-                    message=f"Successfully reembedded document: {doc.title or doc.filename}"
-                )
-                db.add(success_log)
-                
-                processed += 1
-                
-            except Exception as e:
-                # Log error for this document
-                error_log = ProcessingLog(
-                    document_id=doc.id,
-                    operation="reembedding",
-                    status="error",
-                    message=f"Failed to reembed document: {str(e)}"
-                )
-                db.add(error_log)
-                errors += 1
-                continue
-        
-        # Log the completion of reembedding process
-        completion_log = ProcessingLog(
-            document_id=None,
-            operation="reembedding_complete",
-            status="success",
-            message=f"Completed reembedding process: {processed} processed, {errors} errors"
-        )
-        db.add(completion_log)
-        db.commit()
-        
-        return {
-            "message": "Embeddings rebuilt successfully",
-            "processed": processed,
-            "errors": errors,
-            "total_documents": len(documents)
-        }
-        
-    except Exception as e:
-        # Log general failure
-        failure_log = ProcessingLog(
-            document_id=None,
-            operation="reembedding_complete",
-            status="error",
-            message=f"Reembedding process failed: {str(e)}"
-        )
-        db.add(failure_log)
-        db.commit()
-        raise HTTPException(status_code=500, detail=f"Failed to rebuild embeddings: {str(e)}")
+    from ..models import Document, ProcessingLog
+    from ..services.document_processor import DocumentProcessor
+
+    processor = DocumentProcessor(db)
+    if processor.ai_service is None:
+        raise HTTPException(status_code=409, detail="Configure an embedding provider first.")
+
+    # Replace each vector only after its new embedding has been generated.
+    # A provider outage must not clear a working index.
+    ids = db.query(Document.id).filter(Document.full_text.isnot(None), Document.full_text != "").all()
+    processed = errors = 0
+    for (document_id,) in ids:
+        doc = db.get(Document, document_id)
+        if not doc:
+            continue
+        try:
+            processor._store_embeddings(doc, db)
+            processed += 1
+        except Exception:
+            db.rollback()
+            errors += 1
+    message = f"Updated {processed} documents, {errors} failed."
+    db.add(ProcessingLog(document_id=None, operation="reembedding_complete",
+                         status="error" if errors else "success", message=message))
+    db.commit()
+    return {"message": message, "processed": processed, "errors": errors, "total_documents": len(ids)}

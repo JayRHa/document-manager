@@ -63,10 +63,14 @@ MAX_DOCUMENT_SIZE = 100 * 1024 * 1024  # 100 MB for documents
 DANGEROUS_PATTERNS = [
     b'<script', b'javascript:', b'onclick=', b'onerror=',
     b'<?php', b'<%', b'<jsp:', b'#!/bin/',
-    b'\x00\x00\x01\x00',  # Windows executable
+]
+
+# File signatures identify a header. Identical bytes occur in compressed image streams.
+BINARY_HEADERS = (
+    b'\x00\x00\x01\x00',
     b'MZ',  # DOS/Windows executable
     b'\x7fELF',  # Linux ELF executable
-]
+)
 
 
 def check_file_permissions(file_path: Path, user: User) -> bool:
@@ -197,7 +201,8 @@ def validate_file_upload(
         logger.error(f"Error checking MIME type: {e}")
         raise FileSecurityError("Could not verify file type")
     
-    # Check for dangerous patterns
+    if content.startswith(BINARY_HEADERS):
+        raise FileSecurityError("File contains potentially dangerous content")
     for pattern in DANGEROUS_PATTERNS:
         if pattern in content[:1024]:  # Check first 1KB
             raise FileSecurityError("File contains potentially dangerous content")

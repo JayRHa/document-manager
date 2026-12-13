@@ -5,9 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Document Management System</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="/static/vendor/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/vendor/@fortawesome/fontawesome-free/css/all.min.css" rel="stylesheet">
     <link href="/static/styles.css?v=17" rel="stylesheet">
     <link href="/static/responsive-styles.css?v=1" rel="stylesheet">
     <link href="/static/css/health-status.css?v=1" rel="stylesheet">
@@ -59,12 +58,13 @@
             white-space: nowrap;
         }
     </style>
+    <link rel="stylesheet" href="/static/library.css">
 </head>
 
 <body>
     <nav class="navbar navbar-expand-lg fixed-top">
         <div class="container-fluid px-5">
-            <a class="navbar-brand gradient-text me-4" href="#" onclick="showTab('documents')">
+            <a class="navbar-brand gradient-text me-4" href="#" onclick="showTab('library')">
                 <i class="fas fa-file-contract me-2"></i>DocuManager
             </a>
             <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
@@ -79,8 +79,11 @@
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav me-auto ms-2">
                     <li class="nav-item">
+                        <a class="nav-link" href="#" onclick="showTab('library')"><i class="fas fa-layer-group me-1"></i><span class="nav-text">Library</span></a>
+                    </li>
+                    <li class="nav-item">
                         <a class="nav-link active" href="#" onclick="showTab('documents')">
-                            <i class="fas fa-folder-open me-1"></i><span class="nav-text">Documents</span>
+                            <i class="fas fa-folder-open me-1"></i><span class="nav-text">Filters</span>
                         </a>
                     </li>
                     <li class="nav-item">
@@ -120,7 +123,7 @@
                     <div class="nav-item">
                         <div class="input-group input-group-sm navbar-search-group">
                             <input type="text" id="navbar-search" class="form-control" placeholder="Quick search..."
-                                onkeypress="handleNavbarSearchKeyPress(event)">
+                                onkeydown="handleNavbarSearchKeyPress(event)">
                             <button class="btn btn-outline-light" onclick="performNavbarSearch()">
                                 <i class="fas fa-search"></i>
                             </button>
@@ -160,6 +163,26 @@
             style="position: fixed; bottom: 20px; right: 20px; z-index: 1000; border-radius: 50%; width: 56px; height: 56px;">
             <i class="fas fa-filter"></i>
         </button>
+
+        <section id="library-tab" class="tab-content d-none" aria-label="Document library">
+  <header class="lib-heading"><div><div class="lib-kicker">DOCUMENT MANAGER</div><h1>Library</h1></div>
+    <button class="lib-primary" type="button" onclick="showTab('upload')"><i class="fa-solid fa-plus"></i> Add documents</button>
+  </header>
+  <div class="lib-tools"><label class="lib-field"><i class="fa-solid fa-magnifying-glass"></i>
+    <input id="lib-query" aria-label="Search the library" maxlength="200" type="search" placeholder="Search text, names, notes or tags…"><kbd>/</kbd></label>
+    <select id="lib-sort" aria-label="Sort library"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="title">Title A–Z</option></select>
+    <button id="lib-refresh" aria-label="Refresh library" title="Refresh"><i class="fa-solid fa-rotate"></i></button>
+  </div>
+  <div id="lib-queues" aria-label="Document queues"></div>
+  <div class="lib-layout">
+    <div class="lib-list"><div id="lib-items"></div>
+      <div class="lib-pager"><span id="lib-count" role="status"></span>
+        <div><button id="lib-prev" aria-label="Previous page">←</button><button id="lib-next" aria-label="Next page">→</button></div>
+      </div>
+    </div>
+    <aside id="lib-preview" aria-label="Document preview" aria-live="polite"></aside>
+  </div>
+</section>
 
         <!-- Documents Tab -->
         <div id="documents-tab" class="tab-content fade-in">
@@ -1188,22 +1211,11 @@
                                             <div class="card">
                                                 <div class="card-header">
                                                     <h6 class="mb-0"><i class="fas fa-vector-square me-2"></i>Vector
-                                                        Database (ChromaDB)</h6>
+                                                        index · SQLite</h6>
                                                 </div>
                                                 <div class="card-body">
                                                     <div class="mb-3">
-                                                        <label for="chroma-host" class="form-label">ChromaDB
-                                                            Host</label>
-                                                        <input type="text" id="chroma-host" class="form-control"
-                                                            placeholder="localhost" value="localhost">
-                                                    </div>
-                                                    <div class="mb-3">
-                                                        <label for="chroma-port" class="form-label">ChromaDB
-                                                            Port</label>
-                                                        <input type="number" id="chroma-port" class="form-control"
-                                                            placeholder="8001" value="8001" min="1" max="65535">
-                                                    </div>
-                                                    <div class="mb-3">
+                                                        <p class="text-muted">Embeddings are stored locally. Rebuild once after migrating from ChromaDB. Text search works without an AI account.</p>
                                                         <label for="chroma-collection" class="form-label">Collection
                                                             Name</label>
                                                         <input type="text" id="chroma-collection" class="form-control"
@@ -3364,8 +3376,8 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked@11.1.0/marked.min.js"></script>
+    <script src="/static/vendor/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/marked/lib/marked.umd.js"></script>
     <script>
         // Define showTab immediately to avoid ReferenceError
         window.showTab = function (tabName) {
@@ -3381,7 +3393,8 @@
     </script>
     <script src="/static/utils.js?v=1"></script>
     <script src="/static/search-dropdowns.js?v=1"></script>
-    <script src="/static/app.js?v=32"></script>
+    <script src="/static/library.js"></script>
+    <script src="/static/app.js?v=33"></script>
     <script src="/static/mobile-functions.js?v=1"></script>
     <script>
         // Global error handler for Bootstrap dataset issues

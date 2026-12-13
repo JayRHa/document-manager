@@ -56,9 +56,7 @@ db.close()
 
 echo "✅ Initialization complete"
 
-# ChromaDB is opened directly through its persistent client. Running a second
-# Chroma server in this container would duplicate storage and waste resources.
-echo "🔄 Starting Document Manager with embedded persistent ChromaDB..."
+echo "Starting Document Manager with a local SQLite index"
 
 uvicorn_args=(
     app.main:app

@@ -5,9 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Document Management System</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="/static/vendor/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/vendor/@fortawesome/fontawesome-free/css/all.min.css" rel="stylesheet">
     <link rel="icon" type="image/svg+xml"
         href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMiIgaGVpZ2h0PSIzMiIgdmlld0JveD0iMCAwIDMyIDMyIj4KICA8IS0tIEJhY2tncm91bmQgZ3JhZGllbnQgLS0+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImJnR3JhZGllbnQiIHgxPSIwJSIgeTE9IjAlIiB4Mj0iMTAwJSIgeTI9IjEwMCUiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdHlsZT0ic3RvcC1jb2xvcjojNjY3ZWVhO3N0b3Atb3BhY2l0eToxIiAvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0eWxlPSJzdG9wLWNvbG9yOiM3NjRiYTI7c3RvcC1vcGFjaXR5OjEiIC8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPCEtLSBTaGFkb3cgZmlsdGVyIC0tPgogICAgPGZpbHRlciBpZD0ic2hhZG93IiB4PSItNTAlIiB5PSItNTAlIiB3aWR0aD0iMjAwJSIgaGVpZ2h0PSIyMDAlIj4KICAgICAgPGZlRHJvcFNoYWRvdyBkeD0iMCIgZHk9IjEiIHN0ZERldmlhdGlvbj0iMSIgZmxvb2Qtb3BhY2l0eT0iMC4yIi8+CiAgICA8L2ZpbHRlcj4KICA8L2RlZnM+CiAgCiAgPCEtLSBCYWNrZ3JvdW5kIGNpcmNsZSAtLT4KICA8Y2lyY2xlIGN4PSIxNiIgY3k9IjE2IiByPSIxNSIgZmlsbD0idXJsKCNiZ0dyYWRpZW50KSIvPgogIAogIDwhLS0gRG9jdW1lbnQgaWNvbiAtLT4KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgxNiwgMTYpIj4KICAgIDwhLS0gTWFpbiBkb2N1bWVudCAtLT4KICAgIDxwYXRoIGQ9Ik0gLTYgLTkgTCAtNiA3IFEgLTYgOSAtNCA5IEwgNCA5IFEgNiA5IDYgNyBMIDYgLTMgTCAwIC05IFoiIAogICAgICAgICAgZmlsbD0id2hpdGUiIAogICAgICAgICAgZmlsdGVyPSJ1cmwoI3NoYWRvdykiLz4KICAgIAogICAgPCEtLSBGb2xkZXIgY29ybmVyIC0tPgogICAgPHBhdGggZD0iTSAwIC05IEwgMCAtMyBMIDYgLTMgWiIgCiAgICAgICAgICBmaWxsPSJyZ2JhKDI1NSwyNTUsMjU1LDAuNykiLz4KICAgIAogICAgPCEtLSBEb2N1bWVudCBsaW5lcyAtLT4KICAgIDxyZWN0IHg9Ii0zIiB5PSItMSIgd2lkdGg9IjYiIGhlaWdodD0iMS41IiByeD0iMC41IiBmaWxsPSIjNjY3ZWVhIiBvcGFjaXR5PSIwLjUiLz4KICAgIDxyZWN0IHg9Ii0zIiB5PSIyIiB3aWR0aD0iNCIgaGVpZ2h0PSIxLjUiIHJ4PSIwLjUiIGZpbGw9IiM2NjdlZWEiIG9wYWNpdHk9IjAuNSIvPgogICAgPHJlY3QgeD0iLTMiIHk9IjUiIHdpZHRoPSI1IiBoZWlnaHQ9IjEuNSIgcng9IjAuNSIgZmlsbD0iIzY2N2VlYSIgb3BhY2l0eT0iMC41Ii8+CiAgPC9nPgo8L3N2Zz4=">
     <style>
@@ -96,6 +95,7 @@
             text-decoration: none;
         }
     </style>
+    <link rel="stylesheet" href="/static/library.css">
 </head>
 
 <body>
@@ -376,7 +376,7 @@
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="/static/vendor/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         // Keep API requests on the same scheme, host and externally mapped port
         // as the page. Hard-coding port 8000 breaks Docker mappings such as

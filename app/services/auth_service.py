@@ -7,7 +7,7 @@ import secrets
 import json
 from datetime import datetime, timedelta
 from typing import Optional
-from jose import JWTError, jwt
+import jwt
 from fastapi import HTTPException, status, Request, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
@@ -65,12 +65,12 @@ class AuthService:
         """Verify JWT token and return username"""
         try:
             secret_key = get_secret_key(self.db)
-            payload = jwt.decode(token, secret_key, algorithms=[ALGORITHM])
+            payload = jwt.decode(token, secret_key, algorithms=[ALGORITHM], options={"require": ["sub", "exp"]})
             username: str = payload.get("sub")
             if username is None:
                 return None
             return username
-        except JWTError:
+        except jwt.InvalidTokenError:
             return None
     
     def authenticate_user(self, username: str, password: str, ip_address: str = None, user_agent: str = None) -> Optional[User]:
@@ -277,7 +277,7 @@ async def get_current_user(
         username = auth_service.verify_token(credentials.credentials)
         if username is None:
             raise credentials_exception
-    except JWTError:
+    except jwt.InvalidTokenError:
         raise credentials_exception
     
     user = db.query(User).filter(User.username == username).first()

@@ -10,7 +10,7 @@ import uvicorn
 from pathlib import Path
 
 from .database import get_db
-from .routers import search, settings, doctypes, tags, health, auth, backup, documents, correspondents, security, admin_fix
+from .routers import library, search, settings, doctypes, tags, health, auth, backup, documents, correspondents, security, admin_fix
 from .services.backup_scheduler import backup_scheduler
 # from .middleware.auth_middleware import AuthMiddleware  # Disabled for now
 from .middleware.error_handler import ErrorHandler
@@ -49,6 +49,7 @@ app.add_exception_handler(Exception, ErrorHandler.general_exception_handler)
 
 # Enable CSRF protection
 csrf_protect = CSRFProtect(
+    secret_key=app_settings.secret_key,
     secure=app_settings.production_mode,  # Use secure cookies in production
     exclude_paths={
         "/api/auth/login",
@@ -57,7 +58,6 @@ csrf_protect = CSRFProtect(
         "/api/auth/setup/check",
         "/api/auth/setup/initial-user",
         "/api/health",
-        "/api/settings/test/ai",  # Exclude the original test endpoint
         "/docs",
         "/openapi.json",
         "/redoc",
@@ -80,6 +80,7 @@ rate_limit.init_app(app)
 # app.add_middleware(AuthMiddleware)
 
 # Include routers
+app.include_router(library.router, prefix="/api/library", tags=["library"])
 app.include_router(auth.router, prefix="/api/auth", tags=["authentication"])
 app.include_router(search.router, prefix="/api/search", tags=["search"])
 app.include_router(settings.router, prefix="/api/settings", tags=["settings"])
@@ -107,10 +108,15 @@ async def startup_event():
     """Initialize the application on startup"""
     global file_watcher
     
-    print("🚀 Document Management System starting...")
-    print("📊 All initialization will happen on first access")
-    print("⚡ Fast startup mode - no database operations")
-    
+    # Do not accept the first setup request before the database exists.
+    import asyncio
+    from .database import init_db, SessionLocal
+    from .services.folder_setup import setup_folders
+
+    init_db()
+    with SessionLocal() as db:
+        setup_folders(db)
+
     # Initialize backup scheduler (but don't start it automatically)
     try:
         backup_scheduler.configure(enabled=False)  # Disabled by default
@@ -118,42 +124,8 @@ async def startup_event():
     except Exception as e:
         print(f"⚠️  Could not initialize backup scheduler: {e}")
     
-    # Schedule default document types check in background
-    import asyncio
-    from .database import SessionLocal
-    from .services.doctype_manager import ensure_default_document_types
-    
-    async def ensure_defaults():
-        await asyncio.sleep(2)  # Wait 2 seconds to not impact startup
-        # First ensure database tables exist
-        from .database import init_db
-        try:
-            init_db()
-            print("✅ Database tables initialized")
-        except Exception as e:
-            print(f"⚠️  Could not initialize database: {e}")
-            return
-            
-        db = SessionLocal()
-        try:
-            # Ensure folders are created in the right location
-            from .services.folder_setup import setup_folders
-            setup_folders(db)
-            print("✅ Folder structure initialized")
-            
-            ensure_default_document_types(db)
-            print("✅ Default document types ensured")
-        except Exception as e:
-            print(f"⚠️  Could not ensure default document types: {e}")
-        finally:
-            db.close()
-    
-    # Run in background without blocking startup
-    asyncio.create_task(ensure_defaults())
-    
     # Initialize file watcher for automatic document processing
     async def start_file_watcher():
-        await asyncio.sleep(3)  # Wait for database initialization
         try:
             from .services.file_watcher import FileWatcher
 
@@ -172,7 +144,7 @@ async def startup_event():
             print(f"⚠️  Could not start file watcher: {e}")
     
     # Start file watcher in background
-    asyncio.create_task(start_file_watcher())
+    await start_file_watcher()
 
 @app.on_event("shutdown")
 async def shutdown_event():

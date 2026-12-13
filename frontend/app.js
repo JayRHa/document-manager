@@ -818,7 +818,7 @@ document.addEventListener('DOMContentLoaded', async function() {
     displaySavedSearches();
     setupChangePasswordForm(); // Setup password change form
     startProcessingMonitoring(); // Start monitoring for document processing
-    showTab('documents');
+    showTab('library');
     
     // Add event listener for reminder date field
     const reminderDateField = document.getElementById('edit-reminder-date');
@@ -935,12 +935,14 @@ function showTab(tabName) {
     });
     
     // Find and activate the correct nav link
-    const clickedLink = document.querySelector(`[onclick="showTab('${tabName}')"]`);
+    const clickedLink = document.querySelector(`.nav-link[onclick="showTab('${tabName}')"]`);
     if (clickedLink) {
         clickedLink.classList.add('active');
     }
     
     currentTab = tabName;
+    document.body.classList.toggle('in-library', tabName === 'library');
+    if (tabName === 'library') window.archiveView.refresh();
     
     // Load tab-specific data
     switch(tabName) {
@@ -2459,7 +2461,8 @@ function populateSearchFilters() {
 
 // Navbar search functions
 function handleNavbarSearchKeyPress(event) {
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
         performNavbarSearch();
     }
 }
@@ -2472,17 +2475,8 @@ async function performNavbarSearch() {
         return;
     }
     
-    // Switch to search tab and populate the search
-    showTab('search');
-    document.getElementById('search-query').value = query;
-    
-    // Ensure filters are populated before searching
-    setTimeout(() => {
-        populateSearchFilters();
-        setTimeout(() => {
-            performSearch();
-        }, 50);
-    }, 100);
+    window.archiveView.search(query);
+
 }
 
 // Retry processing functions
@@ -3685,7 +3679,7 @@ async function revectorizeAllDocuments() {
     // Show confirmation dialog
     const confirmed = await showConfirmDialog(
         'Revectorize All Documents',
-        'This will delete all existing embeddings and regenerate them for all documents. This process may take several minutes and cannot be undone. Are you sure you want to continue?',
+        'This sends extracted content to your configured embedding provider and may incur costs. Existing vectors are replaced only after successful processing. Continue?',
         'warning'
     );
     
@@ -3709,7 +3703,7 @@ async function revectorizeAllDocuments() {
         
         if (response.ok) {
             const result = await response.json();
-            showAlert('Revectorization completed successfully! All documents have been re-embedded.', 'success');
+            showAlert(result.message, result.errors ? 'warning' : 'success');
         } else {
             const error = await response.json();
             showAlert(error.detail || 'Revectorization failed', 'danger');
@@ -6131,23 +6125,6 @@ async function deleteDocument() {
     }
 }
 
-// Missing functions that are referenced in HTML
-function handleNavbarSearchKeyPress(event) {
-    if (event.key === 'Enter') {
-        performNavbarSearch();
-    }
-}
-
-function performNavbarSearch() {
-    const query = document.getElementById('navbar-search').value.trim();
-    if (query) {
-        // Switch to search tab and perform search
-        showTab('search');
-        document.getElementById('search-query').value = query;
-        performSearch();
-    }
-}
-
 // Utility functions
 function showElement(elementId) {
     const element = document.getElementById(elementId);
@@ -7115,8 +7092,6 @@ function populateExtendedSettings(config = extendedSettings) {
     
     // Database Settings
     document.getElementById('database-url').value = config?.database_url || 'sqlite:///./data/documents.db';
-    document.getElementById('chroma-host').value = config?.chroma_host || 'localhost';
-    document.getElementById('chroma-port').value = config?.chroma_port || 8001;
     document.getElementById('chroma-collection').value = config?.chroma_collection_name || 'documents';
     
     // Folder Settings
@@ -7173,8 +7148,6 @@ async function saveDatabaseSettings() {
     try {
         const settings = {
             database_url: document.getElementById('database-url').value,
-            chroma_host: document.getElementById('chroma-host').value,
-            chroma_port: parseInt(document.getElementById('chroma-port').value),
             chroma_collection_name: document.getElementById('chroma-collection').value
         };
         
@@ -8415,28 +8388,6 @@ async function vacuumDatabase() {
     }
 }
 
-async function revectorizeAllDocuments() {
-    try {
-        showAlert('Revectorization started - this may take several minutes...', 'info');
-        // This would call a revectorization endpoint
-        setTimeout(() => {
-            showAlert('Revectorization completed', 'success');
-        }, 5000);
-    } catch (error) {
-        console.error('Error revectorizing documents:', error);
-        showAlert('Failed to revectorize documents', 'danger');
-    }
-}
-
-async function getVectorStats() {
-    try {
-        showAlert('Vector count: 150 embeddings, Last updated: 2 minutes ago', 'info');
-    } catch (error) {
-        console.error('Error getting vector stats:', error);
-        showAlert('Failed to get vector statistics', 'danger');
-    }
-}
-
 function selectRootFolder() {
     showAlert('Root folder selection would open a file picker dialog', 'info');
 }
@@ -9296,8 +9247,16 @@ async function vacuumDatabase() {
 }
 
 async function getVectorStats() {
-    showAlert('Retrieving vector database statistics...', 'info');
-    // This would call the backend to get vector statistics
+    try {
+        const response = await authenticatedFetch(API_BASE + '/search/vector-stats');
+        if (!response.ok) throw new Error();
+        const stats = await response.json();
+        const hint = stats.legacy_index_present && !stats.document_count
+            ? ' Previous index detected. Rebuild to use existing documents.' : '';
+        showAlert('Local index: ' + stats.document_count + ' documents.' + hint, 'info');
+    } catch {
+        showAlert('Could not read the local index.', 'danger');
+    }
 }
 
 async function refreshFileStats() {

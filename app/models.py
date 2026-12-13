@@ -2,7 +2,9 @@ from sqlalchemy import Column, String, Text, DateTime, Boolean, ForeignKey, Tabl
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from uuid import uuid4
-from passlib.context import CryptContext
+import bcrypt
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
 
 from .database import Base
 
@@ -141,7 +143,7 @@ class ProcessingLog(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 # Password hashing context
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+pwd_context = PasswordHasher()
 
 # Association table for many-to-many relationship between users and roles
 user_roles = Table(
@@ -190,7 +192,13 @@ class User(Base):
     
     def verify_password(self, password: str) -> bool:
         """Verify password against hash"""
-        return pwd_context.verify(password, self.hashed_password)
+        try:
+            if self.hashed_password.startswith(("$2b$", "$2a$", "$2y$")):
+                # Match the byte limit used by passlib for existing accounts.
+                return bcrypt.checkpw(password.encode("utf-8")[:72], self.hashed_password.encode("ascii"))
+            return pwd_context.verify(self.hashed_password, password)
+        except (ValueError, InvalidHashError, VerificationError):
+            return False
     
     def has_permission(self, permission: str) -> bool:
         """Check if user has specific permission"""
